@@ -712,7 +712,126 @@ ${quiz([
 {q:'A namespace has no NetworkPolicies. Which traffic is allowed?',o:['None','Only from the same namespace','All of it','Only DNS'],a:2,w:'Kubernetes networking is open by default. Isolation starts only when a policy selects a Pod.'},
 {q:'In the Gateway API, which object does an app developer normally write?',o:['GatewayClass','Gateway','HTTPRoute','IngressClass'],a:2,w:'HTTPRoute holds the routing rules and attaches to a Gateway through parentRefs.'},
 {q:'Nodes are NotReady right after kubeadm init, and the kubelet log mentions "network plugin not ready". Fix?',o:['Restart etcd','Install a CNI plugin','Create a Service','Add a NetworkPolicy'],a:1,w:'kubeadm does not install Pod networking. Apply a CNI such as Calico or Flannel.'}])}
-<p class="note tip">Next: <b>Storage</b> is being written and will appear in the chapter bar.</p>`]},
+<p class="note tip">Next: <b>Storage</b>. <button class="btn" data-go="storage">Go to chapter 5 →</button></p>`]},
+
+{id:'storage',nav:'5 · Storage',title:'Chapter 5 · Storage (10%)',slides:[
+`<div class="g2"><div><div class="kick">Why storage needs thought</div><h2>A container forgets everything when it restarts.</h2>
+<p>Files written inside a container live in a temporary layer. Restart the container and they are gone, like writing on a whiteboard that is wiped every night. A <b>volume</b> is a folder that lives outside the container and is mounted into it.</p>
+<table class="stack"><thead><tr><th>Volume type</th><th>Lives as long as</th><th>Use it for</th></tr></thead><tbody>
+<tr><td><b>emptyDir</b></td><td>The Pod</td><td>Scratch space shared by containers in one Pod</td></tr>
+<tr><td><b>hostPath</b></td><td>The node's disk</td><td>Node agents reading /var/log; risky for apps (tied to one node)</td></tr>
+<tr><td><b>configMap / secret</b></td><td>The object</td><td>Config files (chapter 3)</td></tr>
+<tr><td><b>persistentVolumeClaim</b></td><td>Until you delete the claim (and beyond, with Retain)</td><td>Real data: databases, uploads</td></tr></tbody></table></div>
+<svg class="dia" viewBox="0 0 420 300" role="img" aria-label="Volume lifetimes compared">
+<rect x="20" y="30" width="380" height="120" rx="14" class="zone" style="stroke:var(--teal)"/><text x="34" y="52" class="zl" style="fill:var(--teal)">Pod</text>
+<rect x="40" y="65" width="120" height="44" rx="10" style="fill:var(--tsoft);stroke:var(--teal);stroke-width:2"/><text x="100" y="92" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--ink)">container</text>
+<rect x="250" y="65" width="130" height="44" rx="10" style="fill:var(--soft);stroke:var(--line);stroke-width:2"/><text x="315" y="92" text-anchor="middle" font-size="13" style="fill:var(--ink)">emptyDir</text>
+<line x1="160" y1="87" x2="250" y2="87" stroke-width="3" style="stroke:var(--mute)"/>
+<line x1="100" y1="109" x2="100" y2="215" stroke-width="3" style="stroke:var(--acc)"/><text x="108" y="170" font-size="12" style="fill:var(--acc)">mount /data</text>
+<rect x="20" y="215" width="380" height="56" rx="12" style="fill:var(--blue)"/><text x="210" y="240" text-anchor="middle" fill="#fff" font-weight="600" font-size="14">PersistentVolume (cloud disk, NFS…)</text>
+<text x="210" y="258" text-anchor="middle" fill="#fff" font-size="12">outlives Pods and nodes</text>
+<text x="315" y="135" text-anchor="middle" font-size="12" style="fill:var(--mute)">deleted with the Pod</text>
+</svg></div>`,
+`<div class="g2"><div><div class="kick">PV, PVC, StorageClass</div><h2>Storage works like a car park.</h2>
+<div class="grid" style="grid-template-columns:minmax(0,1fr)">
+<div class="card"><h3>PersistentVolume (PV) · a parking space</h3><p>A real piece of storage in the cluster, created by an admin or automatically. Cluster-wide, not in a namespace.</p></div>
+<div class="card"><h3>PersistentVolumeClaim (PVC) · a ticket asking for a space</h3><p>A user's request: "I need 5Gi, read-write by one node, class fast". Lives in a namespace. Kubernetes <b>binds</b> it to one matching PV, one to one.</p></div>
+<div class="card"><h3>StorageClass · the valet</h3><p>If no space fits, the valet builds a new one on demand: <b>dynamic provisioning</b>, done by a CSI driver.</p></div></div></div>
+<div><svg class="dia" viewBox="0 0 420 330" role="img" aria-label="Pod uses PVC which binds to PV created by StorageClass">
+${[['Pod',210,40,'wk','mounts the claim by name'],['PVC  5Gi  RWO  fast',210,125,'us','asks'],['PV  pvc-3f2a…  5Gi',210,210,'cp','is bound to'],['StorageClass fast → CSI driver',210,295,'cp','creates on demand']].map(([l,x,y,t,s],i)=>`<g class="comp ${t}"><rect x="${x-120}" y="${y-22}" width="240" height="44" rx="10"/><text x="${x}" y="${y+5}">${l}</text></g>${i<3?`<line x1="210" y1="${y+22}" x2="210" y2="${y+63}" stroke-width="3" style="stroke:var(--acc)"/><text x="222" y="${y+48}" font-size="12" style="fill:var(--mute)">${['uses','binds to','made by'][i]}</text>`:''}`).join('')}
+</svg>
+<p style="font-size:14px;color:var(--mute)">Why the split? App teams ask for storage (PVC) without knowing where it comes from; admins decide how it is provided (PV, StorageClass).</p></div></div>`,
+`<div class="g2"><div><div class="kick">Binding rules</div><h2>Will this claim find a volume?</h2>
+<p>A PVC binds to a PV only if <b>all</b> of these match: the storageClassName is the same, the access mode is offered, and the PV is at least as big as the request. If nothing matches and no StorageClass can make one, the PVC stays <b>Pending</b>.</p>
+<div class="card" id="pvcopts" style="display:grid;gap:10px">
+<label>Size requested <select id="s1" style="min-height:44px;font-size:16px;margin-left:8px"><option>1Gi</option><option selected>5Gi</option><option>20Gi</option></select></label>
+<label>Access mode <select id="s2" style="min-height:44px;font-size:16px;margin-left:8px"><option>ReadWriteOnce</option><option>ReadWriteMany</option></select></label>
+<label>storageClassName <select id="s3" style="min-height:44px;font-size:16px;margin-left:8px"><option>fast</option><option>slow</option></select></label></div>
+<p style="font-size:14px;color:var(--mute)">When several PVs match, Kubernetes picks the smallest that fits. A 5Gi claim on a 10Gi PV gets the whole 10Gi.</p></div>
+<div><div id="pvlist" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))"></div></div></div>`,
+`<div class="kick">Words that appear in every storage task</div><h2>Access modes and reclaim policies.</h2>
+<div class="grid"><div><h3>Access modes</h3><table><tbody>
+<tr><td><b>RWO</b> ReadWriteOnce</td><td>Read-write, mounted by one <i>node</i> (several Pods on that node may share it)</td></tr>
+<tr><td><b>ROX</b> ReadOnlyMany</td><td>Read-only by many nodes</td></tr>
+<tr><td><b>RWX</b> ReadWriteMany</td><td>Read-write by many nodes (NFS, CephFS, cloud file shares)</td></tr>
+<tr><td><b>RWOP</b> ReadWriteOncePod</td><td>Read-write by exactly one Pod</td></tr></tbody></table></div>
+<div><h3>Reclaim policy: what happens when the PVC is deleted</h3><table><tbody>
+<tr><td><b>Retain</b></td><td>PV and data stay; PV becomes <b>Released</b> and must be cleaned up by hand before reuse. Safest.</td></tr>
+<tr><td><b>Delete</b></td><td>PV and the real disk are deleted. Default for dynamic provisioning.</td></tr>
+<tr><td><s>Recycle</s></td><td>Deprecated. Do not use.</td></tr></tbody></table>
+<h3>PV status</h3><div class="boxrow"><span style="background:var(--soft)">Available</span>→<span style="background:var(--blue);color:#fff">Bound</span>→<span style="background:var(--acc);color:#fff">Released</span></div></div></div>`,
+`<div class="kick">The YAML trio</div><h2>PV, PVC and a Pod that uses them.</h2>
+<p>There is no <code>kubectl create pv</code> shortcut. Search the docs for "configure a pod to use a persistentvolume for storage" and copy these.</p>
+<div class="grid"><div>${code(`apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pv-data}
+spec:
+  capacity: {storage: 10Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  hostPath: {path: /mnt/data}   <span class="c"># lab only</span>`)}</div>
+<div>${code(`apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: data, namespace: shop}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: manual
+  resources:
+    requests: {storage: 5Gi}`)}</div>
+<div>${code(`apiVersion: v1
+kind: Pod
+metadata: {name: db, namespace: shop}
+spec:
+  containers:
+  - name: db
+    image: postgres:17
+    volumeMounts:
+    - {name: store, mountPath: /var/lib/postgresql/data}
+  volumes:
+  - name: store
+    <span class="k">persistentVolumeClaim</span>: {claimName: data}`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Dynamic provisioning</div><h2>StorageClasses make PVs for you.</h2>
+<p>In real clusters nobody writes PVs by hand. You create a PVC that names a StorageClass, and its <b>provisioner</b> (a CSI driver, the storage plug-in standard) creates the disk and the PV automatically.</p>
+<div class="card"><p><b>Default class</b>: a PVC with no storageClassName uses the class annotated <code>storageclass.kubernetes.io/is-default-class: "true"</code>. <code>kubectl get sc</code> shows "(default)".</p>
+<p><b>volumeBindingMode: WaitForFirstConsumer</b>: the PVC stays Pending until a Pod uses it, so the disk is created in the right zone. Pending here is normal, not a bug.</p>
+<p><b>allowVolumeExpansion: true</b>: lets you grow a PVC by editing its size. You can never shrink.</p></div></div>
+<div>${code(`apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: fast
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: rancher.io/local-path   <span class="c"># your CSI driver</span>
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true`)}
+${code(`kubectl get sc
+kubectl get pv,pvc -A
+kubectl describe pvc data -n shop      <span class="c"># Events explain Pending</span>
+kubectl patch pvc data -n shop -p '{"spec":{"resources":{"requests":{"storage":"8Gi"}}}}'`)}</div></div>`,
+`<div class="kick">Practice</div><h2>Hands-on: storage</h2>
+${task('Task 1 · Static PV and PVC','Create PV <code>pv-log</code> (1Gi, RWX, hostPath <code>/pv/log</code>, Retain, class <code>manual</code>) and PVC <code>claim-log</code> requesting 500Mi RWX of class <code>manual</code>. Confirm they bind.',code(`<span class="c"># copy PV and PVC YAML from the docs, adjust values</span>
+kubectl apply -f pv.yaml -f pvc.yaml
+kubectl get pv pv-log; kubectl get pvc claim-log   <span class="c"># both Bound</span>`)+'<p>The PVC gets the full 1Gi even though it asked for 500Mi: binding is whole-volume.</p>')}
+${task('Task 2 · Mount it','Run Pod <code>logger</code> (busybox, <code>sleep 3600</code>) that mounts <code>claim-log</code> at <code>/log</code>. Write a file and check it survives deleting and recreating the Pod.',code(`kubectl apply -f logger.yaml
+kubectl exec logger -- sh -c 'echo hi > /log/a.txt'
+kubectl delete pod logger --force --grace-period=0
+kubectl apply -f logger.yaml
+kubectl exec logger -- cat /log/a.txt     <span class="c"># hi</span>`))}
+${task('Task 3 · Why is my PVC Pending?','A PVC asks for 5Gi RWO with class <code>fast</code>, but only a 2Gi PV of class <code>fast</code> exists and there is no provisioner. Find the reason and fix it.',code(`kubectl describe pvc NAME   <span class="c"># "no persistent volumes available for this claim"</span>
+<span class="c"># fix: create a PV of class fast with at least 5Gi RWO,
+#      or lower the claim (delete and recreate it: requests can't shrink)</span>`))}
+${task('Task 4 · Default StorageClass','Make <code>local-path</code> the default StorageClass.',code(`kubectl patch sc local-path -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+kubectl get sc     <span class="c"># (default) next to local-path</span>`)+'<p>If another class was default, remove its annotation too: two defaults confuse people.</p>')}`,
+`<div class="kick">Self-check</div><h2>Quiz: storage</h2>
+${quiz([
+{q:'Which object lives in a namespace?',o:['PersistentVolume','StorageClass','PersistentVolumeClaim','All three'],a:2,w:'PVCs are namespaced; PVs and StorageClasses are cluster-wide.'},
+{q:'A PV has reclaim policy Retain. Its PVC is deleted. What is the PV status?',o:['Available','Bound','Released','Deleted'],a:2,w:'Released: data kept, but it will not bind again until an admin cleans it (for example removes spec.claimRef).'},
+{q:'Your PVC is Pending and the StorageClass uses WaitForFirstConsumer. What is going on?',o:['The CSI driver is broken','Normal: it waits for a Pod that uses it','The quota is full','The PV is too small'],a:1,w:'Create the Pod and the volume will be provisioned and bound.'},
+{q:'Which access mode lets Pods on several nodes write at the same time?',o:['ReadWriteOnce','ReadOnlyMany','ReadWriteMany','ReadWriteOncePod'],a:2,w:'RWX. It needs storage that supports it, such as NFS.'},
+{q:'Two PVs match a 3Gi claim: one 5Gi, one 50Gi. Which is bound?',o:['The 50Gi one','The 5Gi one','Both','Neither'],a:1,w:'Kubernetes picks the smallest PV that satisfies the claim.'}])}
+<p class="note tip">Next: <b>Troubleshooting</b>, the biggest exam domain, is being written and will appear in the chapter bar.</p>`]},
 
 {id:'roadmap',nav:'Study plan',title:'Study plan',slides:[
 `<div class="kick">Roadmap</div><h2>A 6-week plan for a complete beginner.</h2>
@@ -720,7 +839,7 @@ ${quiz([
 ${[['Week 1','Linux and containers basics, chapter 1, then chapter 2. Get comfortable in a terminal: vim, ssh, systemctl, journalctl. Run 20 Pods by hand.',['Chapter 1','Chapter 2']],
 ['Week 2','Workloads & scheduling: Deployments, rollouts, ConfigMaps, Secrets, DaemonSets, Jobs, resource limits, taints, node affinity.',['Chapter 3']],
 ['Week 3','Services & networking: ClusterIP, NodePort, DNS, Ingress, Gateway API, NetworkPolicies, CNI.',['Chapter 4']],
-['Week 4','Storage (PV, PVC, StorageClass) and cluster maintenance: kubeadm install and upgrade, etcd backup and restore, RBAC, Helm and Kustomize.',['Storage (coming)','Maintenance (coming)']],
+['Week 4','Storage (PV, PVC, StorageClass) and cluster maintenance: kubeadm install and upgrade, etcd backup and restore, RBAC, Helm and Kustomize.',['Chapter 5','Maintenance (coming)']],
 ['Week 5','Troubleshooting, the 30% domain: broken Pods, broken nodes, broken control plane, broken networking. Redo every practice task without looking.',['Troubleshooting (coming)']],
 ['Week 6','Speed. Two killer.sh simulator sessions (included with exam registration), review weak spots, then book the exam.',['Mock exams']]].map(([w,t,p])=>`<div class="week"><b>${w}</b><div><p style="margin:0 0 6px">${t}</p>${p.map(x=>`<span class="pill">${x}</span>`).join('')}</div></div>`).join('')}`,
 `<div class="kick">Free resources</div><h2>Where to practise for free.</h2>
@@ -795,7 +914,7 @@ function sched(){const box=$('#schednodes');if(!box)return;const o1=$('#o1').che
 document.addEventListener('change',e=>{if(e.target.closest('#schedopts'))sched()});
 document.addEventListener('click',e=>{if(e.target.id==='rplay'){clearTimeout(rt);ri=0;roll();const t=()=>{if(ri<RF.length-1){ri++;roll();rt=setTimeout(t,reduce?1200:1700)}};rt=setTimeout(t,900)}
  if(e.target.id==='rreset'){clearTimeout(rt);ri=0;roll()}});
-function hooks(){ri=0;clearTimeout(rt);roll();sched();sv=0;svc();np()}
+function hooks(){ri=0;clearTimeout(rt);roll();sched();sv=0;svc();np();pvc()}
 
 
 /* service types */
@@ -817,6 +936,16 @@ function np(){const svg=$('#dnp');if(!svg)return;const d=$('#n1').checked,a=$('#
  +Object.values(N).map(([x,y,l])=>`<g class="comp wk"><rect x="${x-55}" y="${y-22}" width="110" height="44" rx="10"/><text x="${x}" y="${y+5}">${l}</text></g>`).join('');fit()}
 document.addEventListener('change',e=>{if(e.target.closest('#npopts'))np()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-svc]');if(b){sv=+b.dataset.svc;svc()}});
+
+
+/* pvc binding */
+const PV=[{n:'pv-small',sz:2,m:['ReadWriteOnce'],c:'fast'},{n:'pv-big',sz:10,m:['ReadWriteOnce'],c:'fast'},{n:'pv-nfs',sz:10,m:['ReadWriteOnce','ReadWriteMany'],c:'slow'},{n:'pv-huge',sz:50,m:['ReadWriteOnce'],c:'fast'}];
+function pvc(){const box=$('#pvlist');if(!box)return;const sz=parseInt($('#s1').value),m=$('#s2').value,c=$('#s3').value;
+ const ok=PV.map(p=>p.c!==c?'class is '+p.c:!p.m.includes(m)?'no '+m:p.sz<sz?'too small':'');
+ let best=-1;ok.forEach((r,i)=>{if(!r&&(best<0||PV[i].sz<PV[best].sz))best=i});
+ box.innerHTML=PV.map((p,i)=>`<div class="card" style="border:3px solid ${i===best?'var(--ok)':'var(--line)'};opacity:${ok[i]?.55:1}"><h3>${p.n}</h3><p style="font-size:14px">${p.sz}Gi · class ${p.c}<br>${p.m.map(x=>({ReadWriteOnce:'RWO',ReadWriteMany:'RWX'})[x]).join(', ')}</p><p style="font-weight:700;color:${i===best?'var(--ok)':ok[i]?'var(--bad)':'var(--mute)'}">${i===best?'✓ bound':ok[i]?'✗ '+ok[i]:'matches, but bigger'}</p></div>`).join('')
+ +(best<0?`<div class="card" style="border:3px solid var(--bad)"><h3>PVC stays Pending</h3><p>No PV fits. Fix the claim, add a PV, or use a StorageClass that provisions one.</p></div>`:'');fit()}
+document.addEventListener('change',e=>{if(e.target.closest('#pvcopts'))pvc()});
 
 /* events */
 document.addEventListener('click',e=>{const t=e.target;
