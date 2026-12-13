@@ -975,15 +975,192 @@ ${quiz([
 {q:'Deployments create no Pods and kubectl get rs shows nothing new. Which component?',o:['kube-scheduler','kubelet','kube-controller-manager','etcd'],a:2,w:'The Deployment and ReplicaSet controllers live in the controller-manager. A dead scheduler would give Pending Pods, not missing ones.'},
 {q:'A node is NotReady. kubelet service shows "inactive (dead)". Best fix?',o:['Reboot the control plane','systemctl enable --now kubelet','kubectl uncordon node','Delete the node'],a:1,w:'Start it and enable it so it survives a reboot. Then check journalctl if it stops again.'},
 {q:'CreateContainerConfigError usually means…',o:['Image not found','A referenced ConfigMap or Secret (or key) is missing','The node is full','The probe failed'],a:1,w:'describe pod names the missing object. Create it or fix the reference.'}])}
-<p class="note tip">Next: <b>Cluster maintenance</b> (kubeadm install and upgrade, etcd backup, RBAC, Helm and Kustomize) is being written and will appear in the chapter bar.</p>`]},
+<p class="note tip">Next: <b>Cluster setup & maintenance</b>. <button class="btn" data-go="maintenance">Go to chapter 7 →</button></p>`]},
+
+{id:'maintenance',nav:'7 · Cluster setup & maintenance',title:'Chapter 7 · Cluster architecture, installation & configuration (25%)',slides:[
+`<div class="g2"><div><div class="kick">Building a cluster</div><h2>kubeadm builds a cluster in five moves.</h2>
+<p><b>kubeadm</b> is the official installer. It does not create machines or install packages: you prepare the nodes, it turns them into a cluster.</p>
+<ol class="steps">
+<li class="done"><b>1. Prepare every node</b>: container runtime (containerd), swap off, kernel modules <code>overlay</code> and <code>br_netfilter</code>, IP forwarding on.</li>
+<li class="done"><b>2. Install the trio</b>: kubeadm, kubelet, kubectl, same version, held so updates don't move them.</li>
+<li class="done"><b>3. kubeadm init</b> on the control plane: makes certificates, static Pod manifests, admin.conf.</li>
+<li class="done"><b>4. Install a CNI plugin</b>: until then nodes are NotReady.</li>
+<li class="done"><b>5. kubeadm join</b> on each worker, with the token and CA hash that init printed.</li></ol></div>
+<div>${code(`<span class="c"># control plane</span>
+sudo kubeadm init --pod-network-cidr=10.244.0.0/16 \\
+  --apiserver-advertise-address=&lt;control-plane-ip&gt;
+mkdir -p $HOME/.kube
+sudo cp /etc/kubernetes/admin.conf $HOME/.kube/config
+sudo chown $(id -u):$(id -g) $HOME/.kube/config
+kubectl apply -f &lt;cni-manifest.yaml&gt;     <span class="c"># Calico, Flannel…</span>`)}
+${code(`<span class="c"># lost the join command? print a new one</span>
+kubeadm token create --print-join-command
+<span class="c"># on the worker</span>
+sudo kubeadm join &lt;ip&gt;:6443 --token &lt;t&gt; \\
+  --discovery-token-ca-cert-hash sha256:&lt;hash&gt;`)}
+<p class="note tip">Docs search: "Creating a cluster with kubeadm" and "Installing kubeadm". Both pages are allowed in the exam.</p></div></div>`,
+`<div class="g2"><div><div class="kick">Upgrades</div><h2>One minor version at a time, control plane first.</h2>
+<p>You can go 1.33 → 1.34, never 1.32 → 1.34. The control plane is upgraded before the workers, and each node is emptied first. Step through it:</p>
+<div class="ctl"><button class="btn" id="uplay">▶ Play</button><button class="btn ghost" id="ustep">Next step</button><button class="btn ghost" id="ureset">Reset</button></div>
+<ol class="steps" id="usteps"></ol></div>
+<div><svg class="dia" id="dup" viewBox="0 0 400 240" role="img" aria-label="Upgrade progress across nodes"></svg>
+${code(`<span class="c"># control plane (replace 1.XX.Y with the target)</span>
+<span class="c"># first point the package repo at v1.XX (pkgs.k8s.io)</span>
+sudo apt-mark unhold kubeadm
+sudo apt-get update && sudo apt-get install -y kubeadm='1.XX.Y-*'
+sudo apt-mark hold kubeadm
+sudo kubeadm upgrade plan
+sudo kubeadm upgrade apply v1.XX.Y
+kubectl drain controlplane --ignore-daemonsets
+sudo apt-mark unhold kubelet kubectl
+sudo apt-get install -y kubelet='1.XX.Y-*' kubectl='1.XX.Y-*'
+sudo apt-mark hold kubelet kubectl
+sudo systemctl daemon-reload && sudo systemctl restart kubelet
+kubectl uncordon controlplane`)}
+<p style="font-size:14px;color:var(--mute)">Workers: same, but run <code>sudo kubeadm upgrade node</code> instead of plan/apply, and drain/uncordon from the control plane.</p></div></div>`,
+`<div class="kick">Node maintenance</div><h2>Cordon closes the door. Drain also moves everyone out.</h2>
+<div class="grid">
+<div class="card"><h3>kubectl cordon NODE</h3><p>Marks the node unschedulable. Running Pods stay; new ones go elsewhere.</p></div>
+<div class="card"><h3>kubectl drain NODE</h3><p>Cordons and then evicts Pods, so their controllers recreate them on other nodes. Needs <code>--ignore-daemonsets</code> (DaemonSet Pods can't move) and sometimes <code>--delete-emptydir-data</code>. A bare Pod with no controller blocks the drain unless you add <code>--force</code>, and it is then lost for good.</p></div>
+<div class="card"><h3>kubectl uncordon NODE</h3><p>Opens the door again. Pods do <i>not</i> move back by themselves; new Pods will use it.</p></div></div>
+${code(`kubectl drain node01 --ignore-daemonsets --delete-emptydir-data
+kubectl get nodes           <span class="c"># Ready,SchedulingDisabled</span>
+kubectl uncordon node01`)}`,
+`<div class="g2"><div><div class="kick">etcd backup and restore</div><h2>Save the cluster's memory to one file.</h2>
+<p>etcd holds every object. A snapshot is a single file that can bring it all back. This is one of the most likely exam tasks, so learn the four certificate flags: all the paths are in <code>/etc/kubernetes/manifests/etcd.yaml</code>.</p>
+<p><b>Restore</b> never overwrites the running database. You restore into a <i>new</i> folder, then point the etcd static Pod at it.</p>
+<p class="note">Newer etcd versions move offline restore to <code>etcdutl</code>. If <code>etcdctl snapshot restore</code> prints a deprecation warning it still works; use whichever tool the exam node has.</p></div>
+<div>${code(`<span class="c"># backup</span>
+ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \\
+  --cert=/etc/kubernetes/pki/etcd/server.crt \\
+  --key=/etc/kubernetes/pki/etcd/server.key \\
+  snapshot save /opt/etcd-backup.db
+etcdutl snapshot status /opt/etcd-backup.db -w table`)}
+${code(`<span class="c"># restore</span>
+etcdutl snapshot restore /opt/etcd-backup.db \\
+  --data-dir /var/lib/etcd-restored
+sudo vim /etc/kubernetes/manifests/etcd.yaml
+<span class="c">#   volumes: - name: etcd-data
+#       hostPath: {path: /var/lib/etcd-restored}</span>
+<span class="c"># wait for etcd and the API server to restart (1-2 min)</span>
+kubectl get pods -A`)}</div></div>`,
+`<div class="g2"><div><div class="kick">RBAC</div><h2>Who may do what, where.</h2>
+<p>Role-Based Access Control answers one question: may this <b>subject</b> do this <b>verb</b> on this <b>resource</b> in this <b>namespace</b>? It works like a keycard system: a <b>Role</b> is a list of doors, a <b>RoleBinding</b> hands that list to a person.</p>
+<table class="stack"><thead><tr><th>Object</th><th>Scope</th><th>Holds</th></tr></thead><tbody>
+<tr><td><b>Role</b></td><td>one namespace</td><td>rules: verbs + resources</td></tr>
+<tr><td><b>ClusterRole</b></td><td>whole cluster</td><td>same, also for nodes, PVs…</td></tr>
+<tr><td><b>RoleBinding</b></td><td>one namespace</td><td>gives a Role <i>or ClusterRole</i> to subjects, in that namespace only</td></tr>
+<tr><td><b>ClusterRoleBinding</b></td><td>whole cluster</td><td>gives a ClusterRole everywhere</td></tr></tbody></table>
+<p>Subjects are <b>users</b> (from certificates), <b>groups</b> and <b>ServiceAccounts</b> (identities for Pods). Permissions only add up: there is no "deny" rule.</p></div>
+<div><div class="card" id="rbopts" style="display:grid;gap:8px">
+<p style="margin:0"><b>Try it.</b> Bindings in this cluster: user <b>jane</b> has Role <i>pod-reader</i> (get, list pods) in <b>dev</b>. ServiceAccount <b>deployer</b> has ClusterRole <i>edit</i> through a RoleBinding in <b>dev</b>.</p>
+${[['r1','Who',['jane','deployer']],['r2','Verb',['get','list','create','delete']],['r3','Resource',['pods','deployments','secrets']],['r4','Namespace',['dev','prod']]].map(([id,l,o])=>`<label>${l} <select id="${id}" style="min-height:44px;font-size:16px;margin-left:8px">${o.map(x=>`<option>${x}</option>`).join('')}</select></label>`).join('')}
+<div id="rbout"></div></div>
+${code(`kubectl create role pod-reader --verb=get,list,watch --resource=pods -n dev
+kubectl create rolebinding jane-read --role=pod-reader --user=jane -n dev
+kubectl create sa deployer -n dev
+kubectl create rolebinding deployer-edit --clusterrole=edit \\
+  --serviceaccount=dev:deployer -n dev
+kubectl auth can-i list pods -n dev --as jane
+kubectl auth can-i create deploy -n dev --as system:serviceaccount:dev:deployer`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Certificates and kubeconfig</div><h2>Every component proves who it is with a certificate.</h2>
+<p>kubeadm creates a private <b>certificate authority</b> (CA) in <code>/etc/kubernetes/pki</code> and signs a certificate for each component. They last one year by default; the CA lasts ten. Upgrading with kubeadm renews them.</p>
+<p>A <b>kubeconfig</b> file has three lists: <b>clusters</b> (address + CA), <b>users</b> (certificate or token) and <b>contexts</b> (a cluster + a user + a default namespace).</p>
+<p><b>Adding a human user</b>: they make a key and a certificate request, you submit it as a CertificateSigningRequest object, approve it, and hand back the signed certificate. Then RBAC decides what they may do.</p></div>
+<div>${code(`sudo kubeadm certs check-expiration
+sudo kubeadm certs renew all     <span class="c"># then restart control plane Pods</span>
+openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -text | grep -A1 Validity`)}
+${code(`openssl genrsa -out jane.key 2048
+openssl req -new -key jane.key -out jane.csr -subj "/CN=jane/O=dev-team"
+<span class="c"># CSR object: spec.request = base64 of jane.csr, signerName
+#   kubernetes.io/kube-apiserver-client, usages [client auth]</span>
+kubectl apply -f jane-csr.yaml
+kubectl certificate approve jane
+kubectl get csr jane -o jsonpath='{.status.certificate}' | base64 -d > jane.crt`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Helm · new in the 2025 curriculum</div><h2>Helm is an app store for Kubernetes.</h2>
+<p>A <b>chart</b> is a package of YAML templates. You install it with your own <b>values</b> (settings), and Helm tracks each install as a <b>release</b> with a history you can roll back.</p>
+${code(`helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo update
+helm search repo nginx
+helm show values bitnami/nginx | less
+helm install web bitnami/nginx -n web --create-namespace \\
+  --set replicaCount=2
+helm list -A
+helm upgrade web bitnami/nginx -n web -f my-values.yaml
+helm history web -n web
+helm rollback web 1 -n web
+helm uninstall web -n web
+helm template web bitnami/nginx   <span class="c"># render YAML, install nothing</span>`)}</div>
+<div><div class="kick">Kustomize</div><h2>Kustomize patches plain YAML, no templates.</h2>
+<p>Keep one <b>base</b> and small <b>overlays</b> per environment (dev, prod) that change only what differs: replicas, image tag, labels, namespace. It is built into kubectl.</p>
+${code(`<span class="c"># overlays/prod/kustomization.yaml</span>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: prod
+resources:
+- ../../base
+images:
+- {name: nginx, newTag: "1.27"}
+replicas:
+- {name: web, count: 5}
+labels:
+- pairs: {env: prod}`)}
+${code(`kubectl kustomize overlays/prod     <span class="c"># preview</span>
+kubectl apply -k overlays/prod`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Extending Kubernetes</div><h2>Plug-ins and custom objects.</h2>
+<p>Kubernetes stays small by letting others plug in. The exam expects you to know the three standard plugs:</p>
+<div class="grid" style="grid-template-columns:minmax(0,1fr)">
+<div class="card"><h3>CRI · Container Runtime Interface</h3><p>How the kubelet talks to containerd or CRI-O. Debug with <code>crictl</code>.</p></div>
+<div class="card"><h3>CNI · Container Network Interface</h3><p>How Pods get IPs and connect: Calico, Cilium, Flannel. Config in <code>/etc/cni/net.d</code>.</p></div>
+<div class="card"><h3>CSI · Container Storage Interface</h3><p>How storage systems provide volumes. A StorageClass's <code>provisioner</code> names a CSI driver.</p></div></div></div>
+<div><h3>CRDs and operators</h3>
+<p>A <b>CustomResourceDefinition</b> (CRD) teaches the API server a new kind of object, like <code>Certificate</code> or <code>PostgresCluster</code>. An <b>operator</b> is a controller that watches those objects and does the expert work (create the database, back it up, fail over), the same observe → compare → act loop from chapter 1.</p>
+${code(`kubectl get crd
+kubectl get crd certificates.cert-manager.io -o yaml | less
+kubectl explain certificate.spec      <span class="c"># works for CRDs too</span>
+kubectl get certificates -A
+kubectl api-resources --api-group=cert-manager.io`)}
+<h3>High availability</h3><p>Production clusters run 3 control plane nodes behind a load balancer. etcd needs a majority (quorum) to work: with 3 members you can lose 1, with 5 you can lose 2. etcd can run on the control plane nodes (<b>stacked</b>) or on its own machines (<b>external</b>).</p></div></div>`,
+`<div class="kick">Practice</div><h2>Hands-on: setup and maintenance</h2>
+${task('Task 1 · etcd backup','Save a snapshot of etcd to <code>/opt/snap.db</code> and check it.',code(`grep -E 'cert|key|trusted|listen-client' /etc/kubernetes/manifests/etcd.yaml
+ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt \\
+  --key=/etc/kubernetes/pki/etcd/server.key snapshot save /opt/snap.db
+etcdutl snapshot status /opt/snap.db -w table`))}
+${task('Task 2 · RBAC for a ServiceAccount','In namespace <code>ci</code>, create ServiceAccount <code>builder</code> that may create, list and delete Deployments only. Prove it.',code(`kubectl create ns ci
+kubectl -n ci create sa builder
+kubectl -n ci create role deploy-mgr --verb=create,list,delete --resource=deployments
+kubectl -n ci create rolebinding builder-deploy --role=deploy-mgr --serviceaccount=ci:builder
+kubectl auth can-i create deployments -n ci --as system:serviceaccount:ci:builder   <span class="c"># yes</span>
+kubectl auth can-i create pods -n ci --as system:serviceaccount:ci:builder          <span class="c"># no</span>`))}
+${task('Task 3 · Drain a node','Move all workloads off <code>node01</code> for maintenance, then bring it back.',code(`kubectl drain node01 --ignore-daemonsets --delete-emptydir-data
+kubectl get pods -A -o wide | grep node01     <span class="c"># only DaemonSet Pods left</span>
+kubectl uncordon node01`))}
+${task('Task 4 · Helm install','Install chart <code>bitnami/nginx</code> as release <code>site</code> in namespace <code>web</code> with 3 replicas. Then roll back after an upgrade to 1 replica.',code(`helm repo add bitnami https://charts.bitnami.com/bitnami
+helm install site bitnami/nginx -n web --create-namespace --set replicaCount=3
+helm upgrade site bitnami/nginx -n web --set replicaCount=1
+helm rollback site 1 -n web
+helm history site -n web`))}
+${task('Task 5 · Upgrade plan','On the control plane, find out which versions you can upgrade to, without upgrading.',code(`kubectl get nodes                  <span class="c"># current versions</span>
+sudo kubeadm upgrade plan`)+'<p>The plan only offers the next minor version (and patch releases of the current one), and only if the newer kubeadm package is installed first.</p>')}`,
+`<div class="kick">Self-check</div><h2>Quiz: setup and maintenance</h2>
+${quiz([
+{q:'Your cluster runs 1.32. You need 1.34. What do you do?',o:['kubeadm upgrade apply v1.34.0','Upgrade to 1.33 first, then 1.34','Reinstall the cluster','Upgrade the workers first'],a:1,w:'kubeadm supports one minor version per upgrade, and the control plane goes first.'},
+{q:'drain fails because of a bare Pod with no controller. What does --force do?',o:['Moves it to another node','Deletes it permanently','Ignores it and leaves it running','Pauses it'],a:1,w:'Nothing will recreate a bare Pod, so drain refuses unless you accept losing it.'},
+{q:'A RoleBinding in namespace dev refers to ClusterRole view. Where can the user view things?',o:['Everywhere','Only in dev','Nowhere: a RoleBinding can’t use a ClusterRole','Only cluster-scoped resources'],a:1,w:'A RoleBinding grants the ClusterRole’s rules inside its own namespace only. Handy for reusing standard roles.'},
+{q:'After etcdutl snapshot restore --data-dir /var/lib/etcd-new, what is the next step?',o:['kubectl apply the snapshot','Point the etcd-data hostPath in etcd.yaml to /var/lib/etcd-new','Restart kubectl','Delete /etc/kubernetes/pki'],a:1,w:'The running etcd still uses the old folder until its static Pod manifest is changed.'},
+{q:'Which command shows whether a user can delete Secrets in prod?',o:['kubectl get rolebindings','kubectl auth can-i delete secrets -n prod --as USER','kubectl describe user USER','kubectl rbac check'],a:1,w:'auth can-i with --as impersonates the user and evaluates all their bindings.'},
+{q:'You need dev and prod copies of the same manifests with different replica counts and no templating language. Which tool?',o:['Helm','Kustomize','kubeadm','etcdctl'],a:1,w:'Kustomize overlays patch plain YAML: kubectl apply -k overlays/prod.'}])}
+<p class="note tip">You've reached the end of the chapters. Go back to the <button class="btn ghost" data-go="roadmap">study plan</button> and start practising against the clock.</p>`]},
 
 {id:'roadmap',nav:'Study plan',title:'Study plan',slides:[
 `<div class="kick">Roadmap</div><h2>A 6-week plan for a complete beginner.</h2>
-<p>About 1 to 1.5 hours a day. Faster is fine if you already know Linux. Chapters that are not in the guide yet are marked "coming".</p>
+<p>About 1 to 1.5 hours a day. Faster is fine if you already know Linux. Each week links to its chapter in the bar at the top.</p>
 ${[['Week 1','Linux and containers basics, chapter 1, then chapter 2. Get comfortable in a terminal: vim, ssh, systemctl, journalctl. Run 20 Pods by hand.',['Chapter 1','Chapter 2']],
 ['Week 2','Workloads & scheduling: Deployments, rollouts, ConfigMaps, Secrets, DaemonSets, Jobs, resource limits, taints, node affinity.',['Chapter 3']],
 ['Week 3','Services & networking: ClusterIP, NodePort, DNS, Ingress, Gateway API, NetworkPolicies, CNI.',['Chapter 4']],
-['Week 4','Storage (PV, PVC, StorageClass) and cluster maintenance: kubeadm install and upgrade, etcd backup and restore, RBAC, Helm and Kustomize.',['Chapter 5','Maintenance (coming)']],
+['Week 4','Storage (PV, PVC, StorageClass) and cluster maintenance: kubeadm install and upgrade, etcd backup and restore, RBAC, Helm and Kustomize.',['Chapter 5','Chapter 7']],
 ['Week 5','Troubleshooting, the 30% domain: broken Pods, broken nodes, broken control plane, broken networking. Redo every practice task without looking.',['Chapter 6']],
 ['Week 6','Speed. Two killer.sh simulator sessions (included with exam registration), review weak spots, then book the exam.',['Mock exams']]].map(([w,t,p])=>`<div class="week"><b>${w}</b><div><p style="margin:0 0 6px">${t}</p>${p.map(x=>`<span class="pill">${x}</span>`).join('')}</div></div>`).join('')}`,
 `<div class="kick">Free resources</div><h2>Where to practise for free.</h2>
@@ -1058,7 +1235,7 @@ function sched(){const box=$('#schednodes');if(!box)return;const o1=$('#o1').che
 document.addEventListener('change',e=>{if(e.target.closest('#schedopts'))sched()});
 document.addEventListener('click',e=>{if(e.target.id==='rplay'){clearTimeout(rt);ri=0;roll();const t=()=>{if(ri<RF.length-1){ri++;roll();rt=setTimeout(t,reduce?1200:1700)}};rt=setTimeout(t,900)}
  if(e.target.id==='rreset'){clearTimeout(rt);ri=0;roll()}});
-function hooks(){ri=0;clearTimeout(rt);roll();sched();sv=0;svc();np();pvc();tsr()}
+function hooks(){ri=0;clearTimeout(rt);roll();sched();sv=0;svc();np();pvc();tsr();ui=-1;clearTimeout(ut);upr();rb()}
 
 
 /* service types */
@@ -1104,6 +1281,31 @@ let tsi=0;const esc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 function tsr(){const b=$('#tsbtns');if(!b)return;b.innerHTML=TS.map((t,i)=>`<button class="btn ${i===tsi?'':'ghost'}" data-ts="${i}">${t.s}</button>`).join('');
  const t=TS[tsi];$('#tsinfo').innerHTML=`<h3>${t.s}</h3><p><b>Usual causes</b></p><ul>${t.c.map(x=>`<li>${x}</li>`).join('')}</ul><p><b>Run, in order</b></p><pre><button class="cp">Copy</button><code>${esc(t.k)}</code></pre>`;fit()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ts]');if(b){tsi=+b.dataset.ts;tsr()}});
+
+
+/* upgrade stepper */
+const UP=[['Read the release notes. Check the current version with kubectl get nodes.',{cp:'1.33',w1:'1.33',w2:'1.33'},''],
+['Control plane: upgrade the kubeadm package, run kubeadm upgrade plan, then kubeadm upgrade apply.',{cp:'1.34*',w1:'1.33',w2:'1.33'},'cp'],
+['Control plane: drain it, upgrade kubelet and kubectl packages, restart the kubelet, uncordon.',{cp:'1.34',w1:'1.33',w2:'1.33'},'cp'],
+['Worker 1: drain it from the control plane. Its Pods move to other nodes.',{cp:'1.34',w1:'1.33',w2:'1.33'},'w1'],
+['Worker 1: upgrade kubeadm, run kubeadm upgrade node, upgrade kubelet, restart, uncordon.',{cp:'1.34',w1:'1.34',w2:'1.33'},'w1'],
+['Worker 2: same routine. Do workers one at a time so apps keep running.',{cp:'1.34',w1:'1.34',w2:'1.34'},'w2'],
+['Done. kubectl get nodes shows every node at 1.34.',{cp:'1.34',w1:'1.34',w2:'1.34'},'']];
+let ui=-1,ut=null;
+function upr(){const ol=$('#usteps');if(!ol)return;ol.innerHTML=UP.map((u,j)=>`<li data-u="${j}" class="${j===ui?'on':j<ui?'done':''}"><b>${j+1}.</b> ${u[0]}</li>`).join('');
+ const st=ui<0?UP[0]:UP[ui];const N=[['cp','control plane',20],['w1','worker 1',145],['w2','worker 2',270]];
+ $('#dup').innerHTML=N.map(([k,l,x])=>{const v=st[1][k],act=ui>=0&&st[2]===k,nw=v.startsWith('1.34');return `<rect x="${x}" y="40" width="110" height="150" rx="14" style="fill:${act?'var(--acc)':nw?'var(--tsoft)':'var(--soft)'};stroke:${nw?'var(--teal)':'var(--line)'}" stroke-width="3"/><text x="${x+55}" y="80" text-anchor="middle" font-weight="700" style="fill:${act?'#fff':'var(--ink)'}">${l}</text><text x="${x+55}" y="130" text-anchor="middle" font-size="26" font-weight="800" style="fill:${act?'#fff':nw?'var(--teal)':'var(--mute)'}">${v.replace('*','')}</text><text x="${x+55}" y="165" text-anchor="middle" font-size="12" style="fill:${act?'#fff':'var(--mute)'}">${v.endsWith('*')?'kubelet still 1.33':act?'drained':''}</text>`}).join('');fit()}
+/* rbac checker */
+function rb(){const o=$('#rbout');if(!o)return;const [w,v,r,n]=['#r1','#r2','#r3','#r4'].map(x=>$(x).value);let ok,why;
+ if(n!=='dev'){ok=false;why=`No binding for ${w} exists in ${n}. RoleBindings only work in their own namespace.`}
+ else if(w==='jane'){ok=r==='pods'&&(v==='get'||v==='list');why=ok?'Role pod-reader allows get and list on pods in dev.':`pod-reader only allows get and list on pods, not ${v} on ${r}.`}
+ else{ok=true;why='ClusterRole edit allows read and write on most namespaced objects, including secrets, and the RoleBinding applies it in dev.'}
+ const who=w==='jane'?'jane':'system:serviceaccount:dev:deployer';
+ o.innerHTML=`<p style="font-size:22px;font-weight:800;margin:6px 0;color:${ok?'var(--ok)':'var(--bad)'}">${ok?'yes':'no'}</p><p style="margin:0 0 6px">${why}</p><code>kubectl auth can-i ${v} ${r} -n ${n} --as ${who}</code>`;fit()}
+document.addEventListener('change',e=>{if(e.target.closest('#rbopts'))rb()});
+document.addEventListener('click',e=>{const t=e.target;const li=t.closest('[data-u]');if(li){clearTimeout(ut);ui=+li.dataset.u;upr()}
+ if(t.id==='ustep'){clearTimeout(ut);if(ui<UP.length-1){ui++;upr()}}if(t.id==='ureset'){clearTimeout(ut);ui=-1;upr()}
+ if(t.id==='uplay'){clearTimeout(ut);ui=-1;const k=()=>{if(ui<UP.length-1){ui++;upr();ut=setTimeout(k,reduce?1500:2300)}};k()}});
 
 /* events */
 document.addEventListener('click',e=>{const t=e.target;

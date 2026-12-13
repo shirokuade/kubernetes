@@ -2,7 +2,10 @@
 
 Visual, beginner-friendly study guide for the **CKA (Certified Kubernetes Administrator)** exam.
 
-- `cka-guide/index.html`: a single self-contained page. Open it in a browser (double-click) and page through the slides with the arrow keys.
-- Chapters: exam overview, study plan, Kubernetes from zero, cluster architecture, workloads & scheduling, services & networking, storage, troubleshooting. More chapters (cluster maintenance) are added as they are written.
+**Read it online:** https://shirokuade.github.io/kubernetes/ (once GitHub Pages is on for this repo)
+
+- `cka-guide/index.html`: one self-contained page. Open it in a browser and page through the slides with the arrow keys or by swiping.
+- Chapters: exam overview, 6-week study plan, 1 Kubernetes from zero, 2 Cluster architecture, 3 Workloads & scheduling, 4 Services & networking, 5 Storage, 6 Troubleshooting, 7 Cluster setup & maintenance (kubeadm, upgrades, etcd backup, RBAC, certificates, Helm, Kustomize, CRDs).
+- Every chapter has interactive diagrams, copyable commands, practice tasks with hidden solutions and a self-check quiz.
 
 Exam details change; check the official [CKA page](https://training.linuxfoundation.org/certification/certified-kubernetes-administrator-cka/) and the [CNCF curriculum](https://github.com/cncf/curriculum).
