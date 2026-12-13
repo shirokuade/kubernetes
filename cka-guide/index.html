@@ -831,7 +831,151 @@ ${quiz([
 {q:'Your PVC is Pending and the StorageClass uses WaitForFirstConsumer. What is going on?',o:['The CSI driver is broken','Normal: it waits for a Pod that uses it','The quota is full','The PV is too small'],a:1,w:'Create the Pod and the volume will be provisioned and bound.'},
 {q:'Which access mode lets Pods on several nodes write at the same time?',o:['ReadWriteOnce','ReadOnlyMany','ReadWriteMany','ReadWriteOncePod'],a:2,w:'RWX. It needs storage that supports it, such as NFS.'},
 {q:'Two PVs match a 3Gi claim: one 5Gi, one 50Gi. Which is bound?',o:['The 50Gi one','The 5Gi one','Both','Neither'],a:1,w:'Kubernetes picks the smallest PV that satisfies the claim.'}])}
-<p class="note tip">Next: <b>Troubleshooting</b>, the biggest exam domain, is being written and will appear in the chapter bar.</p>`]},
+<p class="note tip">Next: <b>Troubleshooting</b>, the biggest exam domain. <button class="btn" data-go="troubleshooting">Go to chapter 6 →</button></p>`]},
+
+{id:'troubleshooting',nav:'6 · Troubleshooting',title:'Chapter 6 · Troubleshooting (30%)',slides:[
+`<div class="g2"><div><div class="kick">The method</div><h2>Work from the outside in, like a doctor.</h2>
+<p>Troubleshooting is almost a third of your score, and it follows the same routine every time. A doctor checks symptoms, then vital signs, then runs tests. You do the same with four questions, in this order:</p>
+<ol class="steps">
+<li class="done"><b>1. What does Kubernetes say?</b> <code>kubectl get</code> the object: its STATUS, READY and RESTARTS columns.</li>
+<li class="done"><b>2. Why does it say so?</b> <code>kubectl describe</code>: the <b>Events</b> at the bottom explain most problems in one line.</li>
+<li class="done"><b>3. What does the app say?</b> <code>kubectl logs</code> (add <code>--previous</code> after a crash).</li>
+<li class="done"><b>4. Which layer is broken?</b> App → Pod → Service → Node → Control plane. Go one layer deeper only when the one above looks fine.</li></ol>
+<p class="note">Fix the <b>cause</b>, then verify. In the exam, a task is only scored by the final state of the cluster.</p></div>
+<svg class="dia" viewBox="0 0 400 360" role="img" aria-label="Layers to check from app down to control plane">
+${[['App: logs, config, ports','var(--acc)'],['Pod: status, events, probes','var(--acc)'],['Service: selector, endpoints, DNS','var(--blue)'],['Node: kubelet, runtime, disk','var(--teal)'],['Control plane: apiserver, etcd, scheduler','var(--ink)']].map(([t,c],i)=>`<rect x="${20+i*14}" y="${20+i*66}" width="${360-i*28}" height="54" rx="12" style="fill:${c};opacity:${1-i*.08}"/><text x="200" y="${52+i*66}" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--bg)">${t}</text>`).join('')}
+</svg></div>`,
+`<div class="g2"><div><div class="kick">Symptom explorer</div><h2>What are you seeing?</h2>
+<p>Pick a symptom to see its usual causes and the commands to run, in order.</p>
+<div id="tsbtns" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
+<div class="panel" id="tsinfo"></div></div>`,
+`<div class="kick">Pod status decoder</div><h2>Every status points to a layer.</h2>
+<table class="stack"><thead><tr><th>Status</th><th>What it means</th><th>Look at</th></tr></thead><tbody>
+<tr><td><b>Pending</b></td><td>No node chosen yet</td><td>describe Events: resources, taints, nodeSelector, PVC, scheduler down</td></tr>
+<tr><td><b>ContainerCreating</b> (stuck)</td><td>Node chosen, can't start</td><td>Events: volume mount, missing Secret/ConfigMap volume, CNI</td></tr>
+<tr><td><b>ErrImagePull / ImagePullBackOff</b></td><td>Image can't be downloaded</td><td>Image name or tag typo, private registry needs imagePullSecrets</td></tr>
+<tr><td><b>CreateContainerConfigError</b></td><td>Referenced ConfigMap/Secret or key is missing</td><td>describe: the name in the message</td></tr>
+<tr><td><b>CrashLoopBackOff</b></td><td>Starts, exits, Kubernetes waits longer each time</td><td><code>logs --previous</code>, command/args, liveness probe</td></tr>
+<tr><td><b>OOMKilled</b></td><td>Memory above limit</td><td>describe → Last State; raise limit or fix app</td></tr>
+<tr><td><b>Running, READY 0/1</b></td><td>Readiness probe failing; no Service traffic</td><td>describe → Readiness probe failed; port/path</td></tr>
+<tr><td><b>Init:0/1, Init:CrashLoopBackOff</b></td><td>Init container not finished</td><td><code>logs POD -c INIT-NAME</code></td></tr>
+<tr><td><b>Terminating</b> (stuck)</td><td>Node gone or finalizer</td><td>delete --force --grace-period=0; check node</td></tr>
+<tr><td><b>Completed</b></td><td>Main process exited 0</td><td>Fine for Jobs; for a Deployment the command ends too soon</td></tr>
+</tbody></table>`,
+`<div class="g2"><div><div class="kick">Probes</div><h2>Three health checks, three different reactions.</h2>
+<div class="grid" style="grid-template-columns:minmax(0,1fr)">
+<div class="card"><h3>livenessProbe · "are you alive?"</h3><p>Fails → the kubelet <b>restarts</b> the container. A wrong liveness probe causes endless restarts (CrashLoopBackOff) even when the app is fine.</p></div>
+<div class="card"><h3>readinessProbe · "can you take customers?"</h3><p>Fails → the Pod is <b>removed from Service endpoints</b>, but not restarted. Shows as READY 0/1.</p></div>
+<div class="card"><h3>startupProbe · "have you finished booting?"</h3><p>Holds off the other two until it succeeds, for slow-starting apps.</p></div></div></div>
+<div>${code(`containers:
+- name: web
+  image: nginx
+  readinessProbe:
+    httpGet: {path: /, port: 80}
+    initialDelaySeconds: 5
+    periodSeconds: 5
+  livenessProbe:
+    tcpSocket: {port: 80}
+    failureThreshold: 3
+    periodSeconds: 10`)}
+<p class="note tip">Typical exam bug: the probe checks port 8080 but nginx listens on 80. <code>kubectl describe pod</code> says "Liveness probe failed: connection refused".</p></div></div>`,
+`<div class="g2"><div><div class="kick">Logs and events</div><h2>Your two best witnesses.</h2>
+${code(`kubectl logs web                     <span class="c"># current container</span>
+kubectl logs web --previous          <span class="c"># the one that crashed</span>
+kubectl logs web -c sidecar          <span class="c"># pick a container</span>
+kubectl logs deploy/web --all-containers
+kubectl logs web -f --tail=50        <span class="c"># follow</span>
+kubectl logs -l app=web --prefix`)}
+${code(`kubectl get events -n shop --sort-by=.lastTimestamp
+kubectl get events -A --field-selector type=Warning
+kubectl events --for pod/web         <span class="c"># newer shortcut</span>`)}</div>
+<div><h3>When kubectl cannot help</h3><p>If the API server is down, kubectl is blind. Go to the node and read container logs directly:</p>
+${code(`sudo crictl ps -a                    <span class="c"># include exited containers</span>
+sudo crictl logs &lt;container-id&gt;
+ls /var/log/pods/                    <span class="c"># one folder per Pod</span>
+sudo journalctl -u kubelet -f`)}
+<h3>Resource usage</h3>${code(`kubectl top nodes
+kubectl top pods -A --sort-by=memory`)}
+<p style="font-size:14px;color:var(--mute)">kubectl top needs metrics-server installed in the cluster.</p></div></div>`,
+`<div class="g2"><div><div class="kick">Broken node</div><h2>A NotReady node usually means a sick kubelet.</h2>
+<p>The node's kubelet reports in every few seconds. If the reports stop, the node turns <b>NotReady</b> and after a few minutes its Pods are moved elsewhere. Go to the node and check, in this order:</p>
+<ol class="steps">
+<li class="done">Is the kubelet running? <code>systemctl status kubelet</code></li>
+<li class="done">Why did it stop? <code>journalctl -u kubelet</code>: bad config path, wrong CA file, expired cert, swap on.</li>
+<li class="done">Is the runtime running? <code>systemctl status containerd</code></li>
+<li class="done">Is the disk or memory full? <code>df -h</code>, <code>free -m</code>; describe node shows DiskPressure / MemoryPressure.</li>
+<li class="done">Is networking installed? "network plugin not ready" → CNI.</li></ol></div>
+<div>${code(`kubectl get nodes
+kubectl describe node node01 | grep -A8 Conditions
+ssh node01
+sudo -i
+systemctl status kubelet
+journalctl -u kubelet --no-pager | tail -40
+cat /var/lib/kubelet/config.yaml         <span class="c"># kubelet settings</span>
+cat /etc/systemd/system/kubelet.service.d/10-kubeadm.conf
+systemctl daemon-reload                  <span class="c"># after editing unit files</span>
+systemctl restart kubelet
+systemctl enable kubelet                 <span class="c"># survive reboot</span>`)}
+<p class="note tip">Classic trick: the kubelet was simply stopped, or disabled. <code>systemctl enable --now kubelet</code> fixes both.</p></div></div>`,
+`<div class="g2"><div><div class="kick">Broken control plane</div><h2>Read the symptom to find the component.</h2>
+<table class="stack"><thead><tr><th>Symptom</th><th>Suspect</th></tr></thead><tbody>
+<tr><td>kubectl: "connection to the server …:6443 was refused"</td><td>kube-apiserver (or etcd it depends on)</td></tr>
+<tr><td>New Pods stay Pending, no events at all</td><td>kube-scheduler</td></tr>
+<tr><td>Deployment created, but no ReplicaSet or Pods appear; scaling does nothing</td><td>kube-controller-manager</td></tr>
+<tr><td>Service names don't resolve</td><td>CoreDNS Pods</td></tr></tbody></table>
+<p>All four of the first components are static Pods: their YAML is in <code>/etc/kubernetes/manifests/</code>. Typical sabotage: a wrong image tag, a typo in a flag, a wrong certificate path, a wrong etcd address.</p></div>
+<div>${code(`kubectl -n kube-system get pods         <span class="c"># if the API works</span>
+kubectl -n kube-system describe pod kube-scheduler-controlplane
+kubectl -n kube-system logs kube-controller-manager-controlplane
+<span class="c"># if the API is down:</span>
+sudo crictl ps -a | grep -E 'apiserver|etcd'
+sudo crictl logs &lt;id&gt;
+sudo vim /etc/kubernetes/manifests/kube-apiserver.yaml
+<span class="c"># save and wait ~30-60s; the kubelet restarts it</span>
+watch sudo crictl ps`)}
+<p class="note">Keep a backup before you edit: <code>cp kube-apiserver.yaml /root/</code>. Never keep the backup inside the manifests folder, or the kubelet will try to run it too.</p></div></div>`,
+`<div class="kick">Broken networking</div><h2>Follow the request hop by hop.</h2>
+<div class="boxrow" style="align-items:center"><span style="background:var(--acc);color:#fff">Client Pod</span>→<span style="background:var(--soft)">DNS name resolves?</span>→<span style="background:var(--blue);color:#fff">Service has endpoints?</span>→<span style="background:var(--soft)">Policy allows it?</span>→<span style="background:var(--teal);color:#fff">Pod listens on targetPort?</span></div>
+${code(`kubectl run t --rm -it --image=busybox:1.36 --restart=Never -- sh
+  nslookup web.shop                    <span class="c"># 1. DNS</span>
+  wget -qO- -T2 web.shop:80            <span class="c"># 2. via Service</span>
+  wget -qO- -T2 10.244.1.7:8080        <span class="c"># 3. straight to a Pod IP</span>
+kubectl get endpoints web -n shop      <span class="c"># empty? selector or readiness</span>
+kubectl get netpol -n shop             <span class="c"># something blocking?</span>
+kubectl -n kube-system get pods -l k8s-app=kube-dns
+kubectl -n kube-system get ds kube-proxy`)}
+<p>If step 3 works but step 2 fails, the problem is the Service (selector, port, targetPort) or kube-proxy. If step 1 fails, check CoreDNS. If nothing works, check NetworkPolicies and the CNI Pods.</p>`,
+`<div class="kick">Practice</div><h2>Hands-on: break it, then fix it</h2>
+<p>Do these in a throwaway lab. Each one is a real exam pattern. Break it yourself, close your notes, then fix it.</p>
+${task('Scenario 1 · Image typo','Run <code>kubectl create deploy bad --image=ngnix</code>. Find and fix the problem.',code(`kubectl get pods            <span class="c"># ErrImagePull / ImagePullBackOff</span>
+kubectl describe pod -l app=bad | grep -A3 Events
+kubectl set image deploy/bad ngnix=nginx`)+'<p>Note the container name is still "ngnix": set image uses the container name, not the image.</p>')}
+${task('Scenario 2 · Crash loop','Run a Pod with <code>busybox</code> and command <code>sh -c "exit 1"</code>. Find the reason using only kubectl.',code(`kubectl run crash --image=busybox -- sh -c "exit 1"
+kubectl get pod crash        <span class="c"># CrashLoopBackOff, RESTARTS climbing</span>
+kubectl describe pod crash | grep -A5 "Last State"   <span class="c"># Exit Code: 1</span>
+kubectl logs crash --previous`))}
+${task('Scenario 3 · Stopped kubelet','On node01: <code>systemctl stop kubelet</code>. Watch the node and bring it back.',code(`kubectl get nodes -w          <span class="c"># NotReady after ~40s</span>
+ssh node01 'sudo systemctl enable --now kubelet'
+kubectl get nodes`))}
+${task('Scenario 4 · Broken API server','Copy the manifest to /root, then change <code>--etcd-servers</code> port 2379 to 2380 in <code>kube-apiserver.yaml</code>. Diagnose and fix.',code(`kubectl get nodes            <span class="c"># connection refused</span>
+sudo crictl ps -a | grep apiserver
+sudo crictl logs &lt;id&gt; 2&gt;&amp;1 | tail   <span class="c"># can't connect to etcd</span>
+sudo vim /etc/kubernetes/manifests/kube-apiserver.yaml   <span class="c"># back to 2379</span>`))}
+${task('Scenario 5 · Service with no traffic','Deployment <code>web</code> runs nginx on port 80. Service <code>web</code> has <code>targetPort: 8080</code>. Requests time out. Fix it.',code(`kubectl get endpoints web     <span class="c"># has IPs: selector is fine</span>
+kubectl describe svc web | grep -i targetport
+kubectl patch svc web -p '{"spec":{"ports":[{"port":80,"targetPort":80}]}}'`))}
+${task('Scenario 6 · Scheduler sabotage','Change the image tag in <code>kube-scheduler.yaml</code> to one that does not exist. Create a Pod and fix the cluster.',code(`kubectl run p --image=nginx; kubectl get pod p   <span class="c"># Pending, no events</span>
+kubectl -n kube-system get pods | grep scheduler   <span class="c"># ImagePullBackOff</span>
+sudo vim /etc/kubernetes/manifests/kube-scheduler.yaml</code></pre><pre><code><span class="c"># compare the tag with kube-apiserver.yaml: they match the cluster version</span>`))}`,
+`<div class="kick">Self-check</div><h2>Quiz: troubleshooting</h2>
+${quiz([
+{q:'A Pod is in CrashLoopBackOff. Which command most likely shows why?',o:['kubectl get pod -o wide','kubectl logs POD --previous','kubectl top pod','kubectl get endpoints'],a:1,w:'The current container may have just restarted with no output yet; --previous shows the crashed run.'},
+{q:'kubectl says "connection refused" on port 6443. Where do you look?',o:['kubectl -n kube-system logs','crictl ps -a and the kube-apiserver manifest on the control plane node','The Service list','kubectl describe node'],a:1,w:'With the API down, kubectl can’t help. Inspect containers with crictl and the static Pod manifest.'},
+{q:'A Pod shows Running but READY 0/1. Effect?',o:['It restarts every few seconds','It gets no traffic from Services','The node is NotReady','Nothing'],a:1,w:'A failed readiness probe removes the Pod from endpoints but does not restart it.'},
+{q:'Deployments create no Pods and kubectl get rs shows nothing new. Which component?',o:['kube-scheduler','kubelet','kube-controller-manager','etcd'],a:2,w:'The Deployment and ReplicaSet controllers live in the controller-manager. A dead scheduler would give Pending Pods, not missing ones.'},
+{q:'A node is NotReady. kubelet service shows "inactive (dead)". Best fix?',o:['Reboot the control plane','systemctl enable --now kubelet','kubectl uncordon node','Delete the node'],a:1,w:'Start it and enable it so it survives a reboot. Then check journalctl if it stops again.'},
+{q:'CreateContainerConfigError usually means…',o:['Image not found','A referenced ConfigMap or Secret (or key) is missing','The node is full','The probe failed'],a:1,w:'describe pod names the missing object. Create it or fix the reference.'}])}
+<p class="note tip">Next: <b>Cluster maintenance</b> (kubeadm install and upgrade, etcd backup, RBAC, Helm and Kustomize) is being written and will appear in the chapter bar.</p>`]},
 
 {id:'roadmap',nav:'Study plan',title:'Study plan',slides:[
 `<div class="kick">Roadmap</div><h2>A 6-week plan for a complete beginner.</h2>
@@ -840,7 +984,7 @@ ${[['Week 1','Linux and containers basics, chapter 1, then chapter 2. Get comfor
 ['Week 2','Workloads & scheduling: Deployments, rollouts, ConfigMaps, Secrets, DaemonSets, Jobs, resource limits, taints, node affinity.',['Chapter 3']],
 ['Week 3','Services & networking: ClusterIP, NodePort, DNS, Ingress, Gateway API, NetworkPolicies, CNI.',['Chapter 4']],
 ['Week 4','Storage (PV, PVC, StorageClass) and cluster maintenance: kubeadm install and upgrade, etcd backup and restore, RBAC, Helm and Kustomize.',['Chapter 5','Maintenance (coming)']],
-['Week 5','Troubleshooting, the 30% domain: broken Pods, broken nodes, broken control plane, broken networking. Redo every practice task without looking.',['Troubleshooting (coming)']],
+['Week 5','Troubleshooting, the 30% domain: broken Pods, broken nodes, broken control plane, broken networking. Redo every practice task without looking.',['Chapter 6']],
 ['Week 6','Speed. Two killer.sh simulator sessions (included with exam registration), review weak spots, then book the exam.',['Mock exams']]].map(([w,t,p])=>`<div class="week"><b>${w}</b><div><p style="margin:0 0 6px">${t}</p>${p.map(x=>`<span class="pill">${x}</span>`).join('')}</div></div>`).join('')}`,
 `<div class="kick">Free resources</div><h2>Where to practise for free.</h2>
 <div class="grid">
@@ -914,7 +1058,7 @@ function sched(){const box=$('#schednodes');if(!box)return;const o1=$('#o1').che
 document.addEventListener('change',e=>{if(e.target.closest('#schedopts'))sched()});
 document.addEventListener('click',e=>{if(e.target.id==='rplay'){clearTimeout(rt);ri=0;roll();const t=()=>{if(ri<RF.length-1){ri++;roll();rt=setTimeout(t,reduce?1200:1700)}};rt=setTimeout(t,900)}
  if(e.target.id==='rreset'){clearTimeout(rt);ri=0;roll()}});
-function hooks(){ri=0;clearTimeout(rt);roll();sched();sv=0;svc();np();pvc()}
+function hooks(){ri=0;clearTimeout(rt);roll();sched();sv=0;svc();np();pvc();tsr()}
 
 
 /* service types */
@@ -946,6 +1090,20 @@ function pvc(){const box=$('#pvlist');if(!box)return;const sz=parseInt($('#s1').
  box.innerHTML=PV.map((p,i)=>`<div class="card" style="border:3px solid ${i===best?'var(--ok)':'var(--line)'};opacity:${ok[i]?.55:1}"><h3>${p.n}</h3><p style="font-size:14px">${p.sz}Gi · class ${p.c}<br>${p.m.map(x=>({ReadWriteOnce:'RWO',ReadWriteMany:'RWX'})[x]).join(', ')}</p><p style="font-weight:700;color:${i===best?'var(--ok)':ok[i]?'var(--bad)':'var(--mute)'}">${i===best?'✓ bound':ok[i]?'✗ '+ok[i]:'matches, but bigger'}</p></div>`).join('')
  +(best<0?`<div class="card" style="border:3px solid var(--bad)"><h3>PVC stays Pending</h3><p>No PV fits. Fix the claim, add a PV, or use a StorageClass that provisions one.</p></div>`:'');fit()}
 document.addEventListener('change',e=>{if(e.target.closest('#pvcopts'))pvc()});
+
+
+/* symptom explorer */
+const TS=[{s:'Pod stuck Pending',c:['Not enough CPU/memory requested room on any node','Taint without toleration, or nodeSelector/affinity with no matching node','PVC not bound','Scheduler not running (then there are no events at all)'],k:'kubectl describe pod P | tail -15\nkubectl describe nodes | grep -A5 -E "Taints|Allocated"\nkubectl get pvc\nkubectl -n kube-system get pods | grep scheduler'},
+{s:'ImagePullBackOff',c:['Typo in image name or tag','Image is private and needs imagePullSecrets','Node cannot reach the registry'],k:'kubectl describe pod P | grep -A5 Events\nkubectl set image deploy/D CONTAINER=correct:tag'},
+{s:'CrashLoopBackOff',c:['App exits with an error (bad config, missing env var)','Wrong command or args','Liveness probe kills a healthy app','OOMKilled: memory limit too low'],k:'kubectl logs P --previous\nkubectl describe pod P | grep -A6 "Last State"\nkubectl get pod P -o yaml | grep -A5 -E "command|args|livenessProbe"'},
+{s:'Service gets no traffic',c:['Selector does not match Pod labels (no endpoints)','Pods not Ready (readiness probe)','Wrong targetPort','NetworkPolicy blocks it'],k:'kubectl get endpoints S\nkubectl get pods --show-labels\nkubectl describe svc S\nkubectl get netpol'},
+{s:'Node NotReady',c:['kubelet stopped, disabled or crashing','containerd stopped','Expired/wrong kubelet certificate or config','No CNI installed','Disk or memory pressure'],k:'kubectl describe node N | grep -A8 Conditions\nssh N; sudo -i\nsystemctl status kubelet containerd\njournalctl -u kubelet | tail -40'},
+{s:'kubectl: connection refused',c:['kube-apiserver static Pod broken (manifest typo, bad cert path, wrong etcd URL)','etcd down','Wrong kubeconfig or context'],k:'kubectl config current-context\nsudo crictl ps -a | grep -E "apiserver|etcd"\nsudo crictl logs ID\nsudo vim /etc/kubernetes/manifests/kube-apiserver.yaml'},
+{s:'DNS names don’t resolve',c:['CoreDNS Pods not running','kube-dns Service missing or wrong','NetworkPolicy blocks UDP/TCP 53'],k:'kubectl -n kube-system get pods -l k8s-app=kube-dns\nkubectl -n kube-system get svc kube-dns\nkubectl run t --rm -it --image=busybox:1.36 --restart=Never -- nslookup kubernetes'}];
+let tsi=0;const esc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function tsr(){const b=$('#tsbtns');if(!b)return;b.innerHTML=TS.map((t,i)=>`<button class="btn ${i===tsi?'':'ghost'}" data-ts="${i}">${t.s}</button>`).join('');
+ const t=TS[tsi];$('#tsinfo').innerHTML=`<h3>${t.s}</h3><p><b>Usual causes</b></p><ul>${t.c.map(x=>`<li>${x}</li>`).join('')}</ul><p><b>Run, in order</b></p><pre><button class="cp">Copy</button><code>${esc(t.k)}</code></pre>`;fit()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ts]');if(b){tsi=+b.dataset.ts;tsr()}});
 
 /* events */
 document.addEventListener('click',e=>{const t=e.target;
