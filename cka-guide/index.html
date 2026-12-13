@@ -542,14 +542,184 @@ ${quiz([
 {q:'Node-b has taint gpu=true:NoSchedule. A Pod has the matching toleration and no other rules. Where can it run?',o:['Only on node-b','On node-b or any untainted node','Nowhere','Only on the control plane'],a:1,w:'A toleration only permits. Add a nodeSelector or node affinity too if it must go to node-b.'},
 {q:'Which command returns a Deployment to the previous version?',o:['kubectl rollback deploy/web','kubectl rollout undo deploy/web','kubectl apply --previous','kubectl set image --undo'],a:1,w:'kubectl rollout undo; add --to-revision=N for a specific one from rollout history.'},
 {q:'A Pod is Pending with "Insufficient memory". What is the scheduler comparing?',o:['Actual memory use on nodes','The Pod’s memory limit','The Pod’s memory request against unrequested capacity','The image size'],a:2,w:'Scheduling uses requests, not live usage and not limits.'}])}
-<p class="note tip">Next: <b>Services & networking</b> is being written and will appear in the chapter bar.</p>`]},
+<p class="note tip">Next: <b>Services & networking</b>. <button class="btn" data-go="networking">Go to chapter 4 →</button></p>`]},
+
+{id:'networking',nav:'4 · Services & networking',title:'Chapter 4 · Services & networking (20%)',slides:[
+`<div class="g2"><div><div class="kick">The network model</div><h2>Every Pod gets its own IP, and every Pod can reach every other Pod.</h2>
+<p>Kubernetes sets three simple rules. Think of the cluster as one big office building where every desk has its own phone extension:</p>
+<div class="card"><p>1. Every <b>Pod</b> gets its own IP address (its extension).</p><p>2. Any Pod can call any other Pod directly, on any node, without address translation (NAT).</p><p>3. Agents on a node (like the kubelet) can reach all Pods on that node.</p></div>
+<p>Kubernetes does not build this network itself. A <b>CNI plugin</b> (Container Network Interface) does: Calico, Cilium, Flannel, Weave. Without one, nodes stay <b>NotReady</b> and Pods get no IP. Its config lives in <code>/etc/cni/net.d/</code> on each node.</p></div>
+<svg class="dia" viewBox="0 0 420 300" role="img" aria-label="Pods on two nodes connected by the CNI network">
+${[0,1].map(i=>`<rect x="${20+i*205}" y="40" width="175" height="170" rx="14" class="zone" style="stroke:var(--teal)"/><text x="${34+i*205}" y="62" class="zl" style="fill:var(--teal)">node0${i+1} · 192.168.1.${11+i}</text>
+${[0,1].map(j=>`<rect x="${38+i*205}" y="${80+j*62}" width="140" height="46" rx="10" style="fill:var(--tsoft);stroke:var(--teal);stroke-width:2"/><text x="${108+i*205}" y="${100+j*62}" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--ink)">Pod ${String.fromCharCode(65+i*2+j)}</text><text x="${108+i*205}" y="${117+j*62}" text-anchor="middle" font-size="12" style="fill:var(--mute)">10.244.${i+1}.${5+j}</text>`).join('')}`).join('')}
+<path d="M178 103 C 205 103, 205 165, 243 165" fill="none" stroke-width="3" style="stroke:var(--acc)"/>
+<rect x="20" y="235" width="380" height="40" rx="10" style="fill:var(--blue)"/><text x="210" y="260" text-anchor="middle" fill="#fff" font-size="13" font-weight="600">CNI plugin: one flat Pod network across all nodes</text>
+<text x="210" y="226" text-anchor="middle" font-size="12" style="fill:var(--acc)">Pod A talks to Pod D directly at 10.244.2.6</text>
+</svg></div>`,
+`<div class="g2"><div><div class="kick">Services</div><h2>Pods come and go. A Service gives them one address that never changes.</h2>
+<p>Pod IPs change every time a Pod is replaced, so nobody should call a Pod by IP. A <b>Service</b> is like a company's main phone number: callers dial one number and the switchboard forwards the call to whichever employee is free.</p>
+<p>A Service finds its Pods by <b>label selector</b>: "all Pods with <code>app=web</code>". The list of matching Pod IPs is kept in <b>EndpointSlices</b>. kube-proxy on every node turns the Service IP into rules that pick one Pod.</p>
+<p class="note"><b>Number-one Service bug:</b> the selector does not match the Pod labels, so the Service has no endpoints and every request fails. Check with <code>kubectl get endpoints NAME</code>.</p></div>
+<div><h3>Three ports, three meanings</h3><table><tbody>
+<tr><td><code>port</code></td><td>The port on the Service's own IP (what callers use).</td></tr>
+<tr><td><code>targetPort</code></td><td>The port the container actually listens on.</td></tr>
+<tr><td><code>nodePort</code></td><td>For NodePort Services: the port opened on every node (30000–32767).</td></tr></tbody></table>
+${code(`apiVersion: v1
+kind: Service
+metadata: {name: web}
+spec:
+  type: ClusterIP
+  <span class="k">selector</span>: {app: web}      <span class="c"># must match Pod labels</span>
+  ports:
+  - port: 80                 <span class="c"># Service port</span>
+    targetPort: 8080         <span class="c"># container port</span>`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Service types</div><h2>Each type adds one more door from further outside.</h2>
+<div class="ctl" id="svctypes"><button class="btn" data-svc="0">ClusterIP</button><button class="btn ghost" data-svc="1">NodePort</button><button class="btn ghost" data-svc="2">LoadBalancer</button></div>
+<div class="panel" id="svcinfo"></div>
+<p style="font-size:14px;color:var(--mute)">Also: <b>ExternalName</b> (a DNS alias to an outside name) and <b>headless</b> Services (<code>clusterIP: None</code>, DNS returns Pod IPs directly, used by StatefulSets).</p></div>
+<div><svg class="dia" id="dsvc" viewBox="0 0 420 380" role="img" aria-label="Path of traffic for each Service type">
+<rect class="zone" x="110" y="95" width="300" height="275" rx="14" style="stroke:var(--teal)"/><text x="124" y="116" class="zl" style="fill:var(--teal)">Cluster</text>
+${[['user',50,40,'Internet user','us'],['lb',260,40,'Cloud load balancer','us'],['np',260,150,'node:30080 (every node)','wk'],['cip',260,230,'ClusterIP 10.96.12.7:80','cp'],['client',60,230,'Pod in cluster','wk'],['p1',170,330,'Pod :8080','wk'],['p2',260,330,'Pod :8080','wk'],['p3',350,330,'Pod :8080','wk']].map(([k,x,y,l,t])=>`<g class="comp ${t}" data-s="${k}"><rect x="${x-(k[0]==='p'&&k.length===2?40:75)}" y="${y-20}" width="${k[0]==='p'&&k.length===2?80:150}" height="40" rx="10"/><text x="${x}" y="${y+5}" style="font-size:12px">${l}</text></g>`).join('')}
+<circle class="tok" r="9" style="transform:translate(50px,40px);opacity:0"/></svg></div></div>`,
+`<div class="g2"><div><div class="kick">DNS</div><h2>Call Services by name, not by IP.</h2>
+<p><b>CoreDNS</b> runs as Pods in <code>kube-system</code> and acts as the cluster's phone book. Every Service gets a name automatically:</p>
+<div class="boxrow"><span style="background:var(--acc);color:#fff">web</span><span style="background:var(--soft)">.</span><span style="background:var(--blue);color:#fff">shop</span><span style="background:var(--soft)">.svc.</span><span style="background:var(--teal);color:#fff">cluster.local</span></div>
+<p style="font-size:15px;color:var(--mute)">service name · namespace · fixed suffix · cluster domain</p>
+<p>From a Pod in the same namespace, just <code>web</code> works. From another namespace use <code>web.shop</code>. The full name always works. Pods find CoreDNS through <code>/etc/resolv.conf</code>, which the kubelet writes into every container.</p>
+<p class="note tip">Pods get DNS names too: <code>10-244-1-5.shop.pod.cluster.local</code> (dots in the IP become dashes). Rarely used, but it shows up in questions.</p></div>
+<div>${code(`<span class="c"># a throwaway Pod for testing (deleted on exit)</span>
+kubectl run tmp --rm -it --image=busybox:1.36 --restart=Never -- sh
+nslookup web.shop
+wget -qO- http://web.shop
+cat /etc/resolv.conf`)}
+${code(`<span class="c"># is DNS itself healthy?</span>
+kubectl -n kube-system get pods -l k8s-app=kube-dns
+kubectl -n kube-system get svc kube-dns      <span class="c"># usually 10.96.0.10</span>
+kubectl -n kube-system get cm coredns -o yaml`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Ingress</div><h2>One entrance, many websites.</h2>
+<p>A LoadBalancer per app gets expensive. An <b>Ingress</b> is like a building receptionist reading the envelope: requests for <code>shop.example.com/cart</code> go to the cart Service, <code>/api</code> to the API Service. It works at HTTP level (hosts, paths, TLS certificates).</p>
+<p>The Ingress object is only a set of rules. An <b>Ingress controller</b> (for example ingress-nginx or Traefik) must be installed to obey them. No controller, nothing happens.</p>
+<p class="note tip">Two fields trip people up: <code>pathType</code> (Prefix or Exact, it is required) and <code>ingressClassName</code> (which controller should handle it). <code>kubectl get ingressclass</code> lists the choices.</p></div>
+<div>${code(`kubectl create ingress shop --class=nginx \\
+  --rule="shop.example.com/cart*=cart:80" \\
+  --rule="shop.example.com/api*=api:8080"`)}
+${code(`apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: shop}
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: shop.example.com
+    http:
+      paths:
+      - path: /cart
+        pathType: Prefix
+        backend:
+          service: {name: cart, port: {number: 80}}`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Gateway API · new in the 2025 curriculum</div><h2>Ingress, split into roles.</h2>
+<p>The <b>Gateway API</b> is the newer, more flexible successor to Ingress. It splits one object into three, each owned by a different person:</p>
+<div class="grid" style="grid-template-columns:minmax(0,1fr)">
+<div class="card"><h3>GatewayClass · platform team</h3><p>Which controller implements gateways (like an IngressClass).</p></div>
+<div class="card"><h3>Gateway · cluster operator</h3><p>An actual entry point: which ports and protocols to listen on, which namespaces may attach routes.</p></div>
+<div class="card"><h3>HTTPRoute · app developer</h3><p>Routing rules: host, path, headers, and weighted splits (90% v1, 10% v2) for canary releases.</p></div></div></div>
+<div>${code(`apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: web-gw}
+spec:
+  gatewayClassName: nginx
+  listeners:
+  - {name: http, protocol: HTTP, port: 80}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: shop}
+spec:
+  parentRefs: [{name: web-gw}]
+  hostnames: [shop.example.com]
+  rules:
+  - matches: [{path: {type: PathPrefix, value: /api}}]
+    backendRefs:
+    - {name: api-v1, port: 8080, weight: 90}
+    - {name: api-v2, port: 8080, weight: 10}`)}
+<p style="font-size:14px;color:var(--mute)">Docs: <a href="https://gateway-api.sigs.k8s.io/">gateway-api.sigs.k8s.io</a>. Gateway API CRDs and a controller must be installed in the cluster.</p></div></div>`,
+`<div class="g2"><div><div class="kick">NetworkPolicy</div><h2>By default every Pod can talk to every Pod. Policies add locks.</h2>
+<p>A <b>NetworkPolicy</b> is a firewall rule for Pods, chosen by labels. The key rule to remember: a Pod with <i>no</i> policy accepts everything. As soon as <i>any</i> policy selects a Pod for ingress, that Pod accepts <i>only</i> what some policy allows.</p>
+<p><b>Try it:</b> switch the policies on and watch the arrows.</p>
+<div class="card" id="npopts">
+<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="n1" style="width:22px;height:22px"> default-deny all ingress in the namespace</label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="n2" style="width:22px;height:22px"> allow frontend → backend</label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="n3" style="width:22px;height:22px"> allow backend → db on port 5432</label></div>
+<p class="note">Policies only work if the CNI enforces them (Calico and Cilium do; plain Flannel does not).</p></div>
+<div><svg class="dia" id="dnp" viewBox="0 0 420 260" role="img" aria-label="Traffic between frontend, backend and database"></svg>
+${code(`<span class="c"># default deny all ingress</span>
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: deny-all}
+spec:
+  podSelector: {}          <span class="c"># every Pod in the namespace</span>
+  policyTypes: [Ingress]
+---
+<span class="c"># allow backend -> db:5432</span>
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: db-from-backend}
+spec:
+  podSelector: {matchLabels: {app: db}}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector: {matchLabels: {app: backend}}
+    ports: [{port: 5432}]`)}</div></div>`,
+`<div class="kick">Command toolkit</div><h2>Networking commands for the exam.</h2>
+<div class="grid"><div><h3>Create Services fast</h3>${code(`kubectl expose deploy web --port=80 --target-port=8080
+kubectl expose deploy web --type=NodePort --port=80 --name=web-np
+kubectl create svc nodeport web --tcp=80:8080 --node-port=30080
+kubectl run api --image=nginx --port=80 --expose`)}</div>
+<div><h3>Inspect</h3>${code(`kubectl get svc,endpoints -o wide
+kubectl describe svc web          <span class="c"># Selector, Endpoints</span>
+kubectl get pods --show-labels
+kubectl get netpol -A
+kubectl get ingress,gateway,httproute -A`)}</div>
+<div><h3>Test from inside</h3>${code(`kubectl run t --rm -it --image=busybox:1.36 --restart=Never -- wget -qO- -T2 web:80
+kubectl exec -it web-abc -- curl -s localhost:8080`)}</div>
+<div><h3>Node level</h3>${code(`ls /etc/cni/net.d/
+kubectl -n kube-system get pods -o wide | grep -Ei 'proxy|calico|cilium|flannel'
+sudo iptables-save | grep web      <span class="c"># kube-proxy rules</span>`)}</div></div>`,
+`<div class="kick">Practice</div><h2>Hands-on: services and networking</h2>
+${task('Task 1 · Expose a Deployment','Create Deployment <code>hello</code> (image <code>nginx</code>, 2 replicas) and expose it inside the cluster on port 80. Prove it answers by name.',code(`kubectl create deploy hello --image=nginx --replicas=2
+kubectl expose deploy hello --port=80
+kubectl get endpoints hello          <span class="c"># two Pod IPs</span>
+kubectl run t --rm -it --image=busybox:1.36 --restart=Never -- wget -qO- hello`))}
+${task('Task 2 · NodePort on a fixed port','Expose <code>hello</code> as NodePort Service <code>hello-np</code> on node port <code>30080</code>.',code(`kubectl expose deploy hello --name=hello-np --type=NodePort --port=80 --dry-run=client -o yaml > np.yaml
+<span class="c"># add under ports[0]:  nodePort: 30080</span>
+kubectl apply -f np.yaml
+curl http://&lt;node-ip&gt;:30080`))}
+${task('Task 3 · Fix a Service with no endpoints','Service <code>broken</code> has selector <code>app=web-app</code> but the Pods are labelled <code>app=webapp</code>. Make it work without touching the Pods.',code(`kubectl get endpoints broken        <span class="c"># &lt;none&gt;</span>
+kubectl get pods --show-labels
+kubectl edit svc broken             <span class="c"># selector app: webapp</span>
+kubectl get endpoints broken`))}
+${task('Task 4 · Lock down a database','In namespace <code>prod</code>, only Pods labelled <code>app=backend</code> may reach Pods labelled <code>app=db</code> on TCP 5432. Everything else to db is blocked.',code(`<span class="c"># use the db-from-backend policy from the NetworkPolicy slide, add namespace: prod</span>
+kubectl apply -f db-policy.yaml
+kubectl -n prod describe netpol db-from-backend`)+'<p>A single policy that selects the db Pods is enough: once selected, the db Pods reject everything not listed.</p>')}
+${task('Task 5 · Ingress','Route <code>http://app.local/</code> to Service <code>hello</code> port 80 with the nginx ingress class.',code(`kubectl create ingress hello --class=nginx --rule="app.local/*=hello:80"
+kubectl get ingress hello
+curl -H "Host: app.local" http://&lt;ingress-controller-ip&gt;/`))}`,
+`<div class="kick">Self-check</div><h2>Quiz: services & networking</h2>
+${quiz([
+{q:'A Service exists but every request to it fails. kubectl get endpoints shows &lt;none&gt;. Most likely cause?',o:['CoreDNS is down','The selector does not match any Pod labels','The NodePort is out of range','kube-scheduler is down'],a:1,w:'No endpoints means no Pods matched (or none are Ready). Compare the Service selector with kubectl get pods --show-labels.'},
+{q:'From a Pod in namespace dev, which name reaches Service db in namespace data?',o:['db','db.data','data.db','db.dev.svc'],a:1,w:'service.namespace works across namespaces; the full form is db.data.svc.cluster.local.'},
+{q:'Which component actually makes an Ingress object do anything?',o:['kube-proxy','CoreDNS','An Ingress controller','The API server'],a:2,w:'Ingress is just rules. A controller such as ingress-nginx watches them and configures its proxy.'},
+{q:'A namespace has no NetworkPolicies. Which traffic is allowed?',o:['None','Only from the same namespace','All of it','Only DNS'],a:2,w:'Kubernetes networking is open by default. Isolation starts only when a policy selects a Pod.'},
+{q:'In the Gateway API, which object does an app developer normally write?',o:['GatewayClass','Gateway','HTTPRoute','IngressClass'],a:2,w:'HTTPRoute holds the routing rules and attaches to a Gateway through parentRefs.'},
+{q:'Nodes are NotReady right after kubeadm init, and the kubelet log mentions "network plugin not ready". Fix?',o:['Restart etcd','Install a CNI plugin','Create a Service','Add a NetworkPolicy'],a:1,w:'kubeadm does not install Pod networking. Apply a CNI such as Calico or Flannel.'}])}
+<p class="note tip">Next: <b>Storage</b> is being written and will appear in the chapter bar.</p>`]},
 
 {id:'roadmap',nav:'Study plan',title:'Study plan',slides:[
 `<div class="kick">Roadmap</div><h2>A 6-week plan for a complete beginner.</h2>
 <p>About 1 to 1.5 hours a day. Faster is fine if you already know Linux. Chapters that are not in the guide yet are marked "coming".</p>
 ${[['Week 1','Linux and containers basics, chapter 1, then chapter 2. Get comfortable in a terminal: vim, ssh, systemctl, journalctl. Run 20 Pods by hand.',['Chapter 1','Chapter 2']],
 ['Week 2','Workloads & scheduling: Deployments, rollouts, ConfigMaps, Secrets, DaemonSets, Jobs, resource limits, taints, node affinity.',['Chapter 3']],
-['Week 3','Services & networking: ClusterIP, NodePort, DNS, Ingress, Gateway API, NetworkPolicies, CNI.',['Networking (coming)']],
+['Week 3','Services & networking: ClusterIP, NodePort, DNS, Ingress, Gateway API, NetworkPolicies, CNI.',['Chapter 4']],
 ['Week 4','Storage (PV, PVC, StorageClass) and cluster maintenance: kubeadm install and upgrade, etcd backup and restore, RBAC, Helm and Kustomize.',['Storage (coming)','Maintenance (coming)']],
 ['Week 5','Troubleshooting, the 30% domain: broken Pods, broken nodes, broken control plane, broken networking. Redo every practice task without looking.',['Troubleshooting (coming)']],
 ['Week 6','Speed. Two killer.sh simulator sessions (included with exam registration), review weak spots, then book the exam.',['Mock exams']]].map(([w,t,p])=>`<div class="week"><b>${w}</b><div><p style="margin:0 0 6px">${t}</p>${p.map(x=>`<span class="pill">${x}</span>`).join('')}</div></div>`).join('')}`,
@@ -625,7 +795,28 @@ function sched(){const box=$('#schednodes');if(!box)return;const o1=$('#o1').che
 document.addEventListener('change',e=>{if(e.target.closest('#schedopts'))sched()});
 document.addEventListener('click',e=>{if(e.target.id==='rplay'){clearTimeout(rt);ri=0;roll();const t=()=>{if(ri<RF.length-1){ri++;roll();rt=setTimeout(t,reduce?1200:1700)}};rt=setTimeout(t,900)}
  if(e.target.id==='rreset'){clearTimeout(rt);ri=0;roll()}});
-function hooks(){ri=0;clearTimeout(rt);roll();sched()}
+function hooks(){ri=0;clearTimeout(rt);roll();sched();sv=0;svc();np()}
+
+
+/* service types */
+const SV=[{t:'ClusterIP (default)',d:'A virtual IP reachable only from inside the cluster. Use it for internal traffic: frontend to backend, app to database.',on:['client','cip','p1','p2','p3'],path:['client','cip','p2']},
+{t:'NodePort',d:'Everything ClusterIP does, plus a port (30000–32767) opened on every node. Anyone who can reach a node IP can reach the Service. Fine for labs and testing.',on:['user','np','cip','p1','p2','p3','client'],path:['user','np','cip','p3']},
+{t:'LoadBalancer',d:'Everything NodePort does, plus a load balancer from the cloud provider with its own public IP. On bare metal it stays &lt;pending&gt; unless something like MetalLB is installed.',on:['user','lb','np','cip','p1','p2','p3','client'],path:['user','lb','np','cip','p1']}];
+let sv=0;
+function svc(){const svg=$('#dsvc');if(!svg)return;const o=SV[sv];
+ $('#svcinfo').innerHTML=`<h3>${o.t}</h3><p>${o.d}</p>`;
+ document.querySelectorAll('[data-svc]').forEach((b,j)=>b.classList.toggle('ghost',j!==sv));
+ svg.querySelectorAll('[data-s]').forEach(g=>{g.style.opacity=o.on.includes(g.dataset.s)?1:.2;g.classList.toggle('hi',o.path.includes(g.dataset.s))});
+ const tok=svg.querySelector('.tok'),P={user:[50,40],lb:[260,40],np:[260,150],cip:[260,230],client:[60,230],p1:[170,330],p2:[260,330],p3:[350,330]};
+ tok.style.opacity=1;let n=0;const go=()=>{const [x,y]=P[o.path[n]];tok.style.transform=`translate(${x}px,${y}px)`;if(++n<o.path.length)setTimeout(go,reduce?0:700)};go();fit()}
+/* network policy */
+function np(){const svg=$('#dnp');if(!svg)return;const d=$('#n1').checked,a=$('#n2').checked,b=$('#n3').checked;
+ const N={fe:[70,60,'frontend'],be:[210,200,'backend'],db:[350,60,'db']};
+ const A=[['fe','be',!d||a],['be','db',!d||b],['fe','db',!d]];
+ svg.innerHTML=A.map(([x,y,ok])=>{const [x1,y1]=N[x],[x2,y2]=N[y];const mx=(x1+x2)/2,my=(y1+y2)/2;return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="4" ${ok?'':'stroke-dasharray="6 6"'} style="stroke:${ok?'var(--ok)':'var(--bad)'}"/><circle cx="${mx}" cy="${my}" r="14" style="fill:var(--card);stroke:${ok?'var(--ok)':'var(--bad)'}" stroke-width="2"/><text x="${mx}" y="${my+5}" text-anchor="middle" font-weight="700" style="fill:${ok?'var(--ok)':'var(--bad)'}">${ok?'✓':'✗'}</text>`}).join('')
+ +Object.values(N).map(([x,y,l])=>`<g class="comp wk"><rect x="${x-55}" y="${y-22}" width="110" height="44" rx="10"/><text x="${x}" y="${y+5}">${l}</text></g>`).join('');fit()}
+document.addEventListener('change',e=>{if(e.target.closest('#npopts'))np()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-svc]');if(b){sv=+b.dataset.svc;svc()}});
 
 /* events */
 document.addEventListener('click',e=>{const t=e.target;
