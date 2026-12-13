@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKA visual study guide</title>
+<meta name="claude:search" content="A visual, slide-by-slide study guide for the Certified Kubernetes Administrator (CKA) exam, written for complete beginners. Readers page through chapters with interactive cluster diagrams, an animated walkthrough of what happens on kubectl apply, copyable kubectl commands, practice tasks with hidden solutions and self-check quizzes. Also known as a Kubernetes course, CKA prep notes or a K8s tutorial deck.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1220);--ink:light-dark(#0f172a,#e6ecf7);--mute:light-dark(#51607a,#9aa8c2);
+--blue:light-dark(#326ce5,#6b98ff);--bluei:#326ce5;--soft:light-dark(#eef3fd,#131d33);--line:light-dark(#d5deef,#26324d);
+--acc:light-dark(#e8492a,#ff7a5c);--teal:light-dark(#0b8f8f,#35c4c4);--tsoft:light-dark(#e3f6f6,#0f2a2d);
+--ok:light-dark(#137a3a,#4cd486);--bad:light-dark(#c0261b,#ff7b70);--card:light-dark(#ffffff,#101a2e);--code:light-dark(#0f172a,#060b16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.92em}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Inter,sans-serif;line-height:1.1;margin:0 0 .5em}
+h2{font-size:clamp(28px,4.2vw,44px);letter-spacing:-.01em}h3{font-size:20px;margin-top:1.2em}
+p{margin:.5em 0 .9em;max-width:70ch}a{color:var(--blue)}
+header{background:var(--bluei);color:#fff}
+.top{max-width:1240px;margin:auto;padding:18px 20px 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top h1{font-size:22px;margin:0;color:#fff}.top span{opacity:.85;font-size:14px}
+nav.scroll{max-width:1240px;margin:auto;display:flex;gap:6px;padding:12px 20px 0}
+nav a{color:#fff;text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:600;font-size:15px;white-space:nowrap;opacity:.85}
+nav a.on{background:var(--bg);color:var(--ink);opacity:1}
+main{max-width:1240px;margin:auto;padding:0 20px 40px}
+.bar{display:flex;align-items:center;gap:10px;padding:16px 0;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bar b{font-family:"Plus Jakarta Sans";font-size:15px}.dots{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+.dots button{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);background:none;color:var(--mute);font:600 12px Inter;cursor:pointer;padding:0}
+.dots button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:2px solid var(--blue);background:var(--blue);color:#fff;font:600 15px Inter;cursor:pointer}
+.btn.ghost{background:none;color:var(--blue)}.btn:disabled{opacity:.35;cursor:default}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.deck{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;align-items:flex-start;scrollbar-width:none;transition:height .25s}
+.deck::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;padding:26px 2px 10px}
+.kick{color:var(--acc);font-weight:600;font-size:15px;margin-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;align-items:start}
+.g2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:820px){.g2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--soft);border-radius:16px;padding:18px 20px}
+.card h3{margin-top:0;font-size:18px}.card p{margin:.3em 0}
+.note{border-left:5px solid var(--acc);background:var(--soft);padding:12px 16px;border-radius:0 12px 12px 0;margin:14px 0;max-width:80ch}
+.note.tip{border-color:var(--teal)}
+.big{font-size:19px;color:var(--mute);max-width:62ch}
+pre{position:relative;background:var(--code);color:#e6ecf7;border-radius:14px;padding:16px 18px;margin:10px 0 16px;font:14px/1.55 "JetBrains Mono",monospace}
+pre .c{color:#8fa3c7}pre .k{color:#7fb0ff}pre .v{color:#ffb38f}
+.cp{position:absolute;top:8px;right:8px;min-height:32px;border-radius:8px;border:1px solid #33415f;background:#1a2540;color:#cfe0ff;font:600 12px Inter;cursor:pointer;padding:0 10px}
+table{border-collapse:collapse;width:100%;margin:10px 0 18px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--mute)}
+svg text{font-family:Inter,sans-serif}
+.dia{width:100%;height:auto;display:block;background:var(--card);border:1px solid var(--line);border-radius:18px}
+.comp rect{stroke-width:2;transition:fill .3s,stroke .3s}.comp{cursor:pointer}
+.comp.cp rect{fill:light-dark(#dfe9fd,#1b2b52);stroke:var(--blue)}.comp.wk rect{fill:var(--tsoft);stroke:var(--teal)}
+.comp.us rect{fill:light-dark(#fff1ec,#3a1f18);stroke:var(--acc)}
+.comp text{fill:var(--ink);font-size:13px;font-weight:600;text-anchor:middle;pointer-events:none}
+.comp.hi rect{fill:var(--acc);stroke:var(--acc)}.comp.hi text{fill:#fff}
+.zone{fill:none;stroke-width:2;stroke-dasharray:6 5}.zl{font-size:13px;font-weight:700}
+.link{stroke:var(--line);stroke-width:2.5}.link.hot{stroke:var(--acc);stroke-width:4}
+.tok{fill:var(--acc);transition:transform .7s ease-in-out}
+.panel{background:var(--soft);border-radius:16px;padding:18px 20px;min-height:200px}
+.panel h3{margin-top:0}
+.steps{list-style:none;padding:0;margin:12px 0;display:grid;gap:6px}
+.steps li{padding:8px 12px;border-radius:10px;color:var(--mute);font-size:15px;border:1px solid transparent;cursor:pointer}
+.steps li.on{background:var(--soft);color:var(--ink);border-color:var(--acc)}
+.steps li.done{color:var(--ink)}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.wbar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 3em;gap:10px;align-items:center;margin:8px 0}
+.wbar i{display:block;height:22px;border-radius:6px;background:var(--blue)}.wbar i.t{background:var(--acc)}
+.wbar span:last-child{font-weight:700;text-align:right}
+@media(max-width:520px){.wbar{grid-template-columns:minmax(0,1fr) 3em}.wbar i{grid-column:1/-1;order:3}}
+.q{background:var(--soft);border-radius:16px;padding:16px 18px;margin:0 0 14px}
+.q p{font-weight:600;margin:0 0 10px}
+.q button{display:block;width:100%;text-align:left;min-height:44px;margin:6px 0;padding:8px 14px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:15px Inter;cursor:pointer}
+.q button.right{border-color:var(--ok);background:light-dark(#e6f7ec,#123322)}.q button.wrong{border-color:var(--bad);background:light-dark(#fde9e7,#3a1614)}
+.q .why{display:none;font-size:15px;color:var(--mute);margin-top:8px}.q.ans .why{display:block}
+details{background:var(--soft);border-radius:14px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+.task{border:2px solid var(--line);border-radius:16px;padding:14px 18px;margin:0 0 14px}
+.task h3{margin:0 0 6px;font-size:17px}
+.week{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.week b{font-family:"Plus Jakarta Sans";color:var(--blue);font-size:18px}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--soft);font-size:13px;font-weight:600;margin:2px 4px 2px 0}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:30px;align-items:center}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.foot{color:var(--mute);font-size:14px;margin-top:26px;border-top:1px solid var(--line);padding-top:12px}
+.boxrow{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.boxrow span{padding:6px 12px;border-radius:10px;font-weight:600;font-size:14px}
+@media(prefers-reduced-motion:reduce){.tok,.deck,.comp rect{transition:none}.deck{scroll-behavior:auto}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+ <div class="top"><h1>CKA visual study guide</h1><span>Kubernetes from zero to Certified Kubernetes Administrator</span></div>
+ <nav class="scroll" id="nav"></nav>
+</header>
+<main>
+ <div class="bar">
+  <b id="ctitle">Loading…</b>
+  <div class="dots" id="dots"></div>
+  <button class="btn ghost" id="prev" aria-label="Previous slide">← Prev</button>
+  <button class="btn" id="next" aria-label="Next slide">Next →</button>
+ </div>
+ <div class="deck" id="deck"><section class="slide"><p>Loading the guide…</p></section></div>
+ <p class="foot">Use the ← and → keys or swipe to move between slides. Chapters are in the blue bar at the top. Exam details change: always confirm on the official <a href="https://training.linuxfoundation.org/certification/certified-kubernetes-administrator-cka/">Linux Foundation CKA page</a>.</p>
+</main>
+<script>
+{
+/* ---------- shared diagram ---------- */
+const C={
+ kubectl:{x:70,y:240,w:100,t:'us',l:'kubectl (you)'},
+ api:{x:310,y:240,w:140,t:'cp',l:'kube-apiserver'},
+ etcd:{x:310,y:385,w:120,t:'cp',l:'etcd'},
+ sched:{x:232,y:100,w:130,t:'cp',l:'kube-scheduler'},
+ cm:{x:392,y:100,w:150,t:'cp',l:'controller-manager'},
+ k1:{x:598,y:90,w:110,t:'wk',l:'kubelet'},p1:{x:722,y:90,w:110,t:'wk',l:'kube-proxy'},
+ r1:{x:598,y:170,w:110,t:'wk',l:'containerd'},pod1:{x:722,y:170,w:110,t:'wk',l:'Pods'},
+ k2:{x:598,y:310,w:110,t:'wk',l:'kubelet'},p2:{x:722,y:310,w:110,t:'wk',l:'kube-proxy'},
+ r2:{x:598,y:390,w:110,t:'wk',l:'containerd'},pod2:{x:722,y:390,w:110,t:'wk',l:'Pods'}};
+const L=[['kubectl','api'],['api','etcd'],['api','sched'],['api','cm'],['api','k1'],['api','k2'],['api','p1'],['api','p2'],['k1','r1'],['r1','pod1'],['k2','r2'],['r2','pod2']];
+const INFO={
+ kubectl:['kubectl — your remote control','A command-line tool on your laptop (or the exam terminal). It turns your commands and YAML files into HTTPS requests to the API server. It never talks to nodes directly. It finds the cluster through a kubeconfig file (~/.kube/config).'],
+ api:['kube-apiserver — the front desk','The only door into the cluster. Every request, from you or from any component, goes through it. It checks who you are (authentication), what you may do (authorization, usually RBAC) and whether the request is allowed (admission), then stores the result in etcd. Listens on port 6443.'],
+ etcd:['etcd — the cluster memory','A small, very reliable key-value database. It holds the whole desired and current state of the cluster: every Pod, Service, Secret… Only the API server talks to it. Lose etcd without a backup and you lose the cluster: that is why backup and restore is an exam task. Port 2379.'],
+ sched:['kube-scheduler — the seat planner','Watches for new Pods that have no node yet. It filters out nodes that cannot run the Pod (not enough CPU, wrong labels, taints), scores the rest and picks the best one. It only decides: it writes the choice back to the API server and the kubelet does the work.'],
+ cm:['kube-controller-manager — the autopilots','Runs many small control loops (controllers). Each one compares desired state with actual state and fixes the difference: the ReplicaSet controller keeps the right number of Pods, the Node controller notices dead nodes, the Job controller runs Pods to completion, and so on.'],
+ k1:['kubelet — the node manager','An agent on every node (it runs as a normal Linux service, not as a Pod). It watches the API server for Pods assigned to its node, asks the container runtime to start them, runs health checks and reports status back. If the kubelet is down, the node goes NotReady: a classic troubleshooting task.'],
+ p1:['kube-proxy — the traffic signs','Runs on every node and programs network rules (iptables, IPVS or nftables) so that traffic sent to a Service IP reaches one of the healthy Pods behind it. You meet it again in the Services chapter.'],
+ r1:['Container runtime — the engine','Software that actually pulls images and runs containers, usually containerd or CRI-O. The kubelet talks to it through a standard plug called CRI (Container Runtime Interface). Debug it on a node with crictl.'],
+ pod1:['Pods — where your app lives','A Pod is the smallest thing Kubernetes runs: one or more containers that share an IP address and storage. Pods are disposable: when one dies, a controller makes a new one with a new IP.']};
+['k2','p2','r2','pod2'].forEach((k,i)=>INFO[k]=INFO[['k1','p1','r1','pod1'][i]]);
+const diagram=id=>{
+ const box=(k)=>{const c=C[k];return `<g class="comp ${c.t}" data-c="${k}" data-d="${id}" tabindex="0" role="button" aria-label="${c.l}"><rect x="${c.x-c.w/2}" y="${c.y-22}" width="${c.w}" height="44" rx="10"/><text x="${c.x}" y="${c.y+5}">${c.l}</text></g>`};
+ return `<svg class="dia" id="${id}" viewBox="0 0 800 460" role="img" aria-label="Kubernetes cluster architecture">
+ <rect class="zone" x="150" y="30" width="330" height="410" rx="16" style="stroke:var(--blue)"/><text class="zl" x="165" y="52" style="fill:var(--blue)">Control plane</text>
+ <rect class="zone" x="528" y="30" width="262" height="188" rx="16" style="stroke:var(--teal)"/><text class="zl" x="542" y="52" style="fill:var(--teal)">Worker node 1</text>
+ <rect class="zone" x="528" y="250" width="262" height="188" rx="16" style="stroke:var(--teal)"/><text class="zl" x="542" y="272" style="fill:var(--teal)">Worker node 2</text>
+ ${L.map(([a,b])=>`<line class="link" data-l="${a}-${b}" x1="${C[a].x}" y1="${C[a].y}" x2="${C[b].x}" y2="${C[b].y}" ${/p\d/.test(b)?'stroke-dasharray="5 5"':''}/>`).join('')}
+ ${Object.keys(C).map(box).join('')}
+ <circle class="tok" r="9" cx="0" cy="0" style="transform:translate(${C.kubectl.x}px,${C.kubectl.y}px);opacity:0"/>
+ </svg>`};
+
+/* ---------- helpers ---------- */
+const code=(s)=>`<pre><button class="cp">Copy</button><code>${s}</code></pre>`;
+const quiz=(qs)=>qs.map((q,i)=>`<div class="q" data-a="${q.a}"><p>${i+1}. ${q.q}</p>${q.o.map((o,j)=>`<button data-j="${j}">${o}</button>`).join('')}<div class="why">${q.w}</div></div>`).join('');
+const task=(t,body,sol)=>`<div class="task"><h3>${t}</h3><p>${body}</p><details><summary>Show solution</summary>${sol}</details></div>`;
+
+/* ---------- chapters ---------- */
+const CH=[
+{id:'start',nav:'Start here',title:'Start here',slides:[
+`<div class="hero"><div><div class="kick">Welcome</div><h2>Learn Kubernetes by seeing it work, then pass the CKA.</h2>
+<p class="big">This guide is a deck of short slides. Each chapter starts with pictures and plain-language analogies, then shows the real commands, then lets you practise and test yourself.</p>
+<div class="ctl"><button class="btn" data-go="zero">Begin chapter 1 →</button><button class="btn ghost" data-go="roadmap">See the study plan</button></div></div>
+<div>${diagram('dhero')}<p style="font-size:14px;color:var(--mute)">This is a Kubernetes cluster. By the end of chapter 2 you will know what every box does.</p></div></div>`,
+`<div class="kick">The exam in one slide</div><h2>The CKA is a practical exam, not a multiple-choice test.</h2>
+<div class="grid">
+<div class="card"><h3>What you do</h3><p>You get a Linux terminal connected to real clusters and about 15–20 tasks: create things, fix broken things, back things up.</p></div>
+<div class="card"><h3>How long</h3><p>2 hours, online, watched by a remote proctor. Speed matters as much as knowledge.</p></div>
+<div class="card"><h3>Pass mark</h3><p>66%. Partial credit exists, so skip a hard task and come back later.</p></div>
+<div class="card"><h3>What you may open</h3><p>The official Kubernetes documentation in the exam browser. Learn to search it fast; it is your only notes.</p></div>
+</div>
+<p class="note">Details such as price, retakes, the Kubernetes version and the allowed websites change a few times a year. Check the <a href="https://training.linuxfoundation.org/certification/certified-kubernetes-administrator-cka/">official CKA page</a> before you book.</p>`,
+`<div class="kick">What the exam covers</div><h2>Troubleshooting is the biggest slice.</h2>
+<p>The current curriculum (updated in 2025) has five domains. Bar width shows how much of your score each one is worth.</p>
+${[['Troubleshooting',30,1],['Cluster architecture, installation & configuration',25],['Services & networking',20],['Workloads & scheduling',15],['Storage',10]].map(([n,w,t])=>`<div class="wbar"><span>${n}</span><i class="${t?'t':''}" style="width:${w/30*100}%"></i><span>${w}%</span></div>`).join('')}
+<p class="note tip">Newer topics added in 2025 you should not skip: Helm and Kustomize, the Gateway API, CRDs and operators, and the plug-in interfaces CNI (network), CSI (storage) and CRI (runtime). They each get a slide in the later chapters.</p>
+<p style="font-size:14px;color:var(--mute)">Source: <a href="https://github.com/cncf/curriculum">CNCF curriculum repository</a> and the Linux Foundation exam page.</p>`,
+`<div class="kick">How to use this guide</div><h2>Look, read, type, test.</h2>
+<div class="grid">
+<div class="card"><h3>1. Look</h3><p>Start with the diagram on each slide. Click the boxes; many are interactive.</p></div>
+<div class="card"><h3>2. Read</h3><p>Each idea comes with an everyday analogy first, the real name second.</p></div>
+<div class="card"><h3>3. Type</h3><p>Every command has a Copy button. Practise in a free browser lab such as <a href="https://killercoda.com/">Killercoda</a> (it has CKA scenarios) or on your laptop with <a href="https://kind.sigs.k8s.io/">kind</a> or <a href="https://minikube.sigs.k8s.io/">minikube</a>.</p></div>
+<div class="card"><h3>4. Test</h3><p>Each chapter ends with practice tasks (solutions hidden) and a short quiz. Wrong answers explain why.</p></div>
+</div>`]},
+
+{id:'zero',nav:'1 · Kubernetes from zero',title:'Chapter 1 · Kubernetes from zero',slides:[
+`<div class="g2"><div><div class="kick">Containers</div><h2>A container is a shipping box for an app.</h2>
+<p>Before shipping containers, every port loaded sacks, barrels and crates differently. The standard steel box changed that: any crane, any ship, any truck can move it without caring what is inside.</p>
+<p>A software <b>container</b> does the same for an app. It packs the program <i>and</i> everything it needs (libraries, settings, the right version of Python or Java) into one standard package called an <b>image</b>. The image runs the same way on your laptop, on a server or in the cloud.</p>
+<p class="note tip"><b>Words to know.</b> <b>Image</b>: the packed box, stored in a registry like Docker Hub. <b>Container</b>: a running copy of an image. One image can run as many containers.</p></div>
+<svg class="dia" viewBox="0 0 420 300" role="img" aria-label="Containers versus virtual machines">
+<text x="105" y="28" text-anchor="middle" font-weight="700" fill="currentColor" style="fill:var(--ink)">Virtual machines</text>
+<text x="315" y="28" text-anchor="middle" font-weight="700" style="fill:var(--ink)">Containers</text>
+${[0,1].map(i=>`<rect x="${20+i*88}" y="45" width="80" height="34" rx="6" style="fill:var(--acc)"/><text x="${60+i*88}" y="67" text-anchor="middle" fill="#fff" font-size="12">App</text><rect x="${20+i*88}" y="83" width="80" height="34" rx="6" style="fill:var(--soft);stroke:var(--line)"/><text x="${60+i*88}" y="105" text-anchor="middle" font-size="12" style="fill:var(--ink)">Guest OS</text>`).join('')}
+<rect x="20" y="121" width="168" height="34" rx="6" style="fill:var(--line)"/><text x="104" y="143" text-anchor="middle" font-size="12" style="fill:var(--ink)">Hypervisor</text>
+${[0,1,2].map(i=>`<rect x="${228+i*60}" y="83" width="54" height="34" rx="6" style="fill:var(--acc)"/><text x="${255+i*60}" y="105" text-anchor="middle" fill="#fff" font-size="12">App</text>`).join('')}
+<rect x="228" y="121" width="174" height="34" rx="6" style="fill:var(--teal)"/><text x="315" y="143" text-anchor="middle" fill="#fff" font-size="12">Container runtime</text>
+<rect x="20" y="159" width="168" height="34" rx="6" style="fill:var(--blue)"/><text x="104" y="181" text-anchor="middle" fill="#fff" font-size="12">Host OS</text>
+<rect x="228" y="159" width="174" height="34" rx="6" style="fill:var(--blue)"/><text x="315" y="181" text-anchor="middle" fill="#fff" font-size="12">Host OS (shared kernel)</text>
+<text x="104" y="225" text-anchor="middle" font-size="13" style="fill:var(--mute)">Each VM carries a whole OS:</text><text x="104" y="243" text-anchor="middle" font-size="13" style="fill:var(--mute)">heavy, slow to start</text>
+<text x="315" y="225" text-anchor="middle" font-size="13" style="fill:var(--mute)">Containers share the host OS:</text><text x="315" y="243" text-anchor="middle" font-size="13" style="fill:var(--mute)">light, start in seconds</text>
+</svg></div>`,
+`<div class="kick">Why Kubernetes</div><h2>Running one container is easy. Running 500 is a job.</h2>
+<p>Real companies run hundreds of containers on dozens of machines. Somebody has to decide which machine runs what, restart things that crash, add copies when traffic grows, and route users to healthy copies. Doing that by hand at 3 a.m. does not scale.</p>
+<p><b>Kubernetes</b> (often written <b>K8s</b>: K, eight letters, s) is the software that does that job for you. Think of it as the <b>harbour master</b> of a large port: ships (machines) arrive, containers must be placed, broken cranes must be worked around, and the harbour master keeps everything moving.</p>
+<div class="grid">
+<div class="card"><h3>Scheduling</h3><p>Picks a machine with enough room for each container.</p></div>
+<div class="card"><h3>Self-healing</h3><p>Restarts crashed containers and replaces lost machines' work.</p></div>
+<div class="card"><h3>Scaling</h3><p>Runs more or fewer copies with one command, or automatically.</p></div>
+<div class="card"><h3>Service discovery</h3><p>Gives a group of copies one stable name and address.</p></div>
+<div class="card"><h3>Rolling updates</h3><p>Replaces old versions with new ones, a few at a time, and can roll back.</p></div>
+<div class="card"><h3>Config & secrets</h3><p>Hands settings and passwords to apps without baking them into images.</p></div>
+</div>`,
+`<div class="g2"><div><div class="kick">The one big idea</div><h2>You describe what you want. Kubernetes keeps making it true.</h2>
+<p>A home <b>thermostat</b> is the best picture of Kubernetes. You set 21°C (the <b>desired state</b>). The thermostat keeps measuring the room (the <b>actual state</b>) and turns the heating on or off to close the gap. You never say "heat for 10 minutes".</p>
+<p>In Kubernetes you write "I want 3 copies of my web app" in a file. Small programs called <b>controllers</b> run a loop forever: <i>observe → compare → act</i>. If a copy dies, actual (2) ≠ desired (3), so a controller starts a new one.</p>
+<p class="note">This is called <b>declarative</b> management (say what, not how). Most CKA tasks are "make the cluster look like this", so think in desired state.</p></div>
+<div class="card" style="text-align:center"><svg viewBox="0 0 320 300" width="100%" role="img" aria-label="Reconciliation loop: observe, compare, act">
+<circle cx="160" cy="150" r="100" fill="none" stroke-width="3" style="stroke:var(--line)"/>
+<circle r="10" style="fill:var(--acc)"><animateMotion dur="4s" repeatCount="indefinite" path="M160,50 a100,100 0 1,1 -0.1,0"/></circle>
+${[['Observe',160,40],['Compare',268,215],['Act',52,215]].map(([t,x,y])=>`<g><rect x="${x-50}" y="${y-18}" width="100" height="36" rx="18" style="fill:var(--blue)"/><text x="${x}" y="${y+5}" text-anchor="middle" fill="#fff" font-weight="600">${t}</text></g>`).join('')}
+<text x="160" y="142" text-anchor="middle" font-size="14" style="fill:var(--mute)">desired: 3 Pods</text>
+<text x="160" y="164" text-anchor="middle" font-size="14" style="fill:var(--mute)">actual: 2 → start 1</text>
+</svg><p style="font-size:14px;color:var(--mute)">Every controller runs this loop, all the time.</p></div></div>`,
+`<div class="kick">Vocabulary</div><h2>Seven words you will use every day.</h2>
+<table class="stack"><thead><tr><th>Word</th><th>Plain meaning</th><th>Analogy</th></tr></thead><tbody>
+<tr><td><b>Cluster</b></td><td>A set of machines run together by Kubernetes.</td><td>The whole port</td></tr>
+<tr><td><b>Node</b></td><td>One machine (physical or virtual) in the cluster.</td><td>A ship or a dock</td></tr>
+<tr><td><b>Pod</b></td><td>The smallest unit Kubernetes runs: one or more containers sharing an IP and storage.</td><td>A pallet holding one or a few boxes</td></tr>
+<tr><td><b>Namespace</b></td><td>A named folder inside the cluster that groups objects (dev, prod, team-a).</td><td>Zones of the port</td></tr>
+<tr><td><b>Deployment</b></td><td>Keeps N copies of a Pod running and handles updates.</td><td>A standing order: "always 3 pallets of these"</td></tr>
+<tr><td><b>Service</b></td><td>A stable name and IP in front of a changing group of Pods.</td><td>A reception desk that forwards calls</td></tr>
+<tr><td><b>kubectl</b></td><td>The command-line tool you use to talk to the cluster. Say "cube-control" or "cube-c-t-l".</td><td>Your radio to the harbour master</td></tr>
+</tbody></table>`,
+`<div class="g2"><div><div class="kick">Reading YAML</div><h2>Every Kubernetes object has the same four parts.</h2>
+<p>You describe objects in <b>YAML</b>, a text format where indentation (spaces, never tabs) shows structure. Learn these four top-level keys and every manifest becomes readable:</p>
+<div class="card"><p><b style="color:var(--blue)">apiVersion</b>: which version of the API defines this kind (Pods are <code>v1</code>, Deployments <code>apps/v1</code>).</p>
+<p><b style="color:var(--blue)">kind</b>: what type of object it is.</p>
+<p><b style="color:var(--blue)">metadata</b>: its name, namespace and labels (sticky notes used to find it).</p>
+<p><b style="color:var(--blue)">spec</b>: the desired state, what you want.</p>
+<p>A fifth part, <b>status</b>, is written by Kubernetes: the actual state.</p></div>
+<p class="note tip">Forgot a field? Run <code>kubectl explain pod.spec.containers</code>. It works in the exam and is faster than the docs.</p></div>
+<div>${code(`<span class="k">apiVersion</span>: v1
+<span class="k">kind</span>: Pod
+<span class="k">metadata</span>:
+  name: web
+  namespace: default
+  labels:
+    app: web          <span class="c"># sticky note</span>
+<span class="k">spec</span>:
+  containers:
+  - name: nginx
+    image: nginx:1.27  <span class="c"># the box to run</span>
+    ports:
+    - containerPort: 80`)}
+<p style="font-size:14px;color:var(--mute)">Save it as pod.yaml and run <code>kubectl apply -f pod.yaml</code>. Chapter 2 shows exactly what happens next.</p></div></div>`,
+`<div class="kick">Two ways to work</div><h2>Imperative commands are fast. YAML files are repeatable.</h2>
+<div class="grid"><div><h3>Imperative: tell it what to do</h3>${code(`kubectl run web --image=nginx
+kubectl create deployment api --image=nginx --replicas=3
+kubectl scale deployment api --replicas=5
+kubectl delete pod web`)}</div>
+<div><h3>Declarative: give it the file</h3>${code(`kubectl apply -f pod.yaml
+kubectl apply -f ./manifests/   <span class="c"># whole folder</span>
+kubectl diff -f pod.yaml        <span class="c"># preview changes</span>
+kubectl delete -f pod.yaml`)}</div></div>
+<p class="note"><b>The exam trick that saves the most time:</b> let kubectl write the YAML for you, then edit it.</p>
+${code(`kubectl run web --image=nginx --dry-run=client -o yaml > pod.yaml
+vim pod.yaml            <span class="c"># add what the task asks for</span>
+kubectl apply -f pod.yaml`)}`,
+`<div class="kick">Practice</div><h2>Your first hands-on tasks</h2>
+<p>Open a free playground on <a href="https://killercoda.com/playgrounds">Killercoda</a> (pick the Kubernetes playground) and try each task before opening the solution.</p>
+${task('Task 1 · Run a Pod','Create a Pod named <code>hello</code> using the image <code>nginx:1.27</code>. Check that it is Running and find which node it landed on.',code(`kubectl run hello --image=nginx:1.27
+kubectl get pod hello -o wide   <span class="c"># NODE column</span>`))}
+${task('Task 2 · Generate YAML','Without writing YAML by hand, produce a file <code>busy.yaml</code> for a Pod named <code>busy</code> running <code>busybox</code> with the command <code>sleep 3600</code>. Then create it.',code(`kubectl run busy --image=busybox --dry-run=client -o yaml -- sleep 3600 > busy.yaml
+kubectl apply -f busy.yaml`))}
+${task('Task 3 · Watch self-healing','Create a Deployment <code>web</code> with 3 replicas. Delete one of its Pods and watch a new one appear.',code(`kubectl create deployment web --image=nginx --replicas=3
+kubectl get pods -l app=web
+kubectl delete pod &lt;one-of-the-names&gt;
+kubectl get pods -l app=web -w   <span class="c"># Ctrl+C to stop watching</span>`))}`,
+`<div class="kick">Self-check</div><h2>Quiz: Kubernetes from zero</h2>
+${quiz([
+{q:'What is the smallest thing Kubernetes schedules and runs?',o:['A container','A Pod','A Node','A Deployment'],a:1,w:'A Pod. It wraps one or more containers that share network and storage. Kubernetes never schedules a bare container.'},
+{q:'You asked for 3 replicas and one Pod crashes. What happens?',o:['Nothing until you restart it','The cluster sends you an alert and waits','A controller notices actual (2) ≠ desired (3) and creates a new Pod','The whole Deployment restarts'],a:2,w:'That is the reconciliation loop: observe, compare, act.'},
+{q:'Which YAML section holds what you want the object to look like?',o:['metadata','status','spec','kind'],a:2,w:'spec is the desired state. status is the actual state, written by Kubernetes.'},
+{q:'What is the fastest way to get a correct Pod YAML in the exam?',o:['Type it from memory','Copy it from a blog','kubectl run NAME --image=IMG --dry-run=client -o yaml','kubectl get pod -o yaml on a random Pod'],a:2,w:'--dry-run=client -o yaml prints the manifest without creating anything. Redirect it into a file and edit.'}])}`]},
+
+{id:'architecture',nav:'2 · Cluster architecture',title:'Chapter 2 · Cluster architecture',slides:[
+`<div class="g2"><div>${diagram('dexp')}</div><div><div class="kick">Explore the cluster</div><h2>Two teams: the brain and the muscle.</h2>
+<p>The <b style="color:var(--blue)">control plane</b> decides. The <b style="color:var(--teal)">worker nodes</b> run your apps. <b>Click any box</b> to see what it does.</p>
+<div class="panel" id="info"><h3>Tip</h3><p>Start with <b>kube-apiserver</b> in the middle. Notice that every line goes through it: components never talk to each other directly.</p></div></div></div>`,
+`<div class="kick">The restaurant analogy</div><h2>A cluster works like a busy restaurant.</h2>
+<table class="stack"><thead><tr><th>Component</th><th>Restaurant role</th><th>Real job</th></tr></thead><tbody>
+<tr><td><b>kube-apiserver</b></td><td>The front desk that takes every order</td><td>Validates and stores every request; the only door in</td></tr>
+<tr><td><b>etcd</b></td><td>The order book</td><td>Database of the whole cluster state</td></tr>
+<tr><td><b>kube-scheduler</b></td><td>The host who seats guests</td><td>Chooses a node for each new Pod</td></tr>
+<tr><td><b>controller-manager</b></td><td>The floor managers</td><td>Control loops that fix differences between desired and actual</td></tr>
+<tr><td><b>kubelet</b></td><td>The head chef at each station</td><td>Starts and watches Pods on its node</td></tr>
+<tr><td><b>container runtime</b></td><td>The stove</td><td>Pulls images and runs containers (containerd, CRI-O)</td></tr>
+<tr><td><b>kube-proxy</b></td><td>The waiters routing plates</td><td>Network rules that send Service traffic to Pods</td></tr>
+<tr><td><b>CoreDNS</b> (add-on)</td><td>The phone book</td><td>Turns Service names into IP addresses</td></tr>
+<tr><td><b>CNI plugin</b> (add-on)</td><td>The corridors between stations</td><td>Gives every Pod an IP and connects Pods across nodes (Calico, Cilium, Flannel)</td></tr>
+</tbody></table>`,
+`<div class="g2"><div>${diagram('dwalk')}</div><div><div class="kick">Animated walkthrough</div><h2>What happens when you run kubectl apply?</h2>
+<div class="ctl"><button class="btn" id="wplay">▶ Play all</button><button class="btn ghost" id="wstep">Next step</button><button class="btn ghost" id="wreset">Reset</button></div>
+<ol class="steps" id="wsteps"></ol></div></div>`,
+`<div class="kick">Deployment vs bare Pod</div><h2>With a Deployment, the controllers join in.</h2>
+<p>The walkthrough used a bare Pod. With <code>kubectl create deployment web --image=nginx --replicas=3</code> there are two extra hops, both done by controllers inside the controller-manager:</p>
+<div class="boxrow" style="align-items:center">
+<span style="background:var(--acc);color:#fff">You: Deployment (want 3)</span>→
+<span style="background:var(--blue);color:#fff">Deployment controller creates a ReplicaSet</span>→
+<span style="background:var(--blue);color:#fff">ReplicaSet controller creates 3 Pods</span>→
+<span style="background:var(--teal);color:#fff">Scheduler + kubelets run them</span></div>
+<p>Each arrow is a write to the API server and a watch by the next component. Nobody calls anybody directly; everyone watches the API server for changes that concern them. This "everyone watches the shared board" design is why Kubernetes keeps working when one part restarts.</p>
+${code(`kubectl create deployment web --image=nginx --replicas=3
+kubectl get deploy,rs,pods -l app=web     <span class="c"># see all three layers</span>`)}`,
+`<div class="g2"><div><div class="kick">Where things really run</div><h2>In a kubeadm cluster, the control plane runs as Pods.</h2>
+<p>The CKA exam clusters are built with <b>kubeadm</b>. On the control plane node, the API server, etcd, scheduler and controller-manager are <b>static Pods</b>: the kubelet starts them straight from YAML files in a folder, without asking the API server.</p>
+<p>The <b>kubelet</b> itself is different: it is a normal Linux service managed by <b>systemd</b>, so you inspect it with <code>systemctl</code> and <code>journalctl</code>.</p>
+<p class="note">Exam favourite: "the API server is down, fix it". The bug is usually a typo in <code>/etc/kubernetes/manifests/kube-apiserver.yaml</code>. Fix the file, and the kubelet restarts the Pod by itself.</p></div>
+<div><h3>Files worth knowing</h3><table><tbody>
+<tr><td><code>/etc/kubernetes/manifests/</code></td><td>Static Pod YAML for the control plane</td></tr>
+<tr><td><code>/etc/kubernetes/pki/</code></td><td>Certificates (API server, etcd, CA)</td></tr>
+<tr><td><code>/etc/kubernetes/admin.conf</code></td><td>Admin kubeconfig</td></tr>
+<tr><td><code>/var/lib/kubelet/config.yaml</code></td><td>Kubelet settings</td></tr>
+<tr><td><code>~/.kube/config</code></td><td>Your kubeconfig (clusters, users, contexts)</td></tr>
+</tbody></table>
+${code(`kubectl get pods -n kube-system         <span class="c"># control plane Pods</span>
+ls /etc/kubernetes/manifests/
+sudo systemctl status kubelet
+sudo journalctl -u kubelet --no-pager | tail -30
+sudo crictl ps                          <span class="c"># containers on this node</span>`)}</div></div>`,
+`<div class="kick">Ports and health</div><h2>Know who listens where.</h2>
+<table class="stack"><thead><tr><th>Component</th><th>Port</th><th>Check it with</th></tr></thead><tbody>
+<tr><td>kube-apiserver</td><td>6443</td><td><code>kubectl get --raw='/readyz?verbose'</code></td></tr>
+<tr><td>etcd</td><td>2379 (clients), 2380 (peers)</td><td><code>etcdctl endpoint health</code> (with certs, see the maintenance chapter)</td></tr>
+<tr><td>kubelet</td><td>10250</td><td><code>systemctl status kubelet</code></td></tr>
+<tr><td>kube-scheduler</td><td>10259</td><td><code>kubectl -n kube-system get pod -l component=kube-scheduler</code></td></tr>
+<tr><td>kube-controller-manager</td><td>10257</td><td><code>kubectl -n kube-system get pod -l component=kube-controller-manager</code></td></tr>
+<tr><td>NodePort Services</td><td>30000–32767</td><td><code>kubectl get svc</code></td></tr>
+</tbody></table>
+<p class="note tip">The kubernetes.io page "Ports and Protocols" has this table. Bookmark it in your head: search "ports and protocols" in the exam docs.</p>`,
+`<div class="kick">Command toolkit</div><h2>The kubectl commands you will type a hundred times.</h2>
+<div class="grid"><div><h3>Look around</h3>${code(`kubectl get nodes -o wide
+kubectl get pods -A               <span class="c"># all namespaces</span>
+kubectl get all -n kube-system
+kubectl describe pod web          <span class="c"># events at the bottom!</span>
+kubectl logs web [-c container] [--previous]
+kubectl get pod web -o yaml`)}</div>
+<div><h3>Change things</h3>${code(`kubectl apply -f file.yaml
+kubectl edit deployment web
+kubectl set image deploy/web nginx=nginx:1.27
+kubectl label pod web tier=front
+kubectl delete pod web --force --grace-period=0
+kubectl exec -it web -- sh`)}</div>
+<div><h3>Contexts (every exam task!)</h3>${code(`kubectl config get-contexts
+kubectl config use-context NAME
+kubectl config set-context --current --namespace=dev`)}</div>
+<div><h3>Find the right field</h3>${code(`kubectl explain deployment.spec.strategy
+kubectl explain pod.spec --recursive | less
+kubectl api-resources              <span class="c"># short names, kinds</span>`)}</div></div>`,
+`<div class="kick">Exam tips</div><h2>Ten habits that win points.</h2>
+<div class="grid">
+${[['Switch context first','Each task names a cluster context. Copy and run its use-context command before anything else. Working on the wrong cluster scores zero.'],
+['Use k','The alias k=kubectl is usually ready. Add tab completion if it is missing: source &lt;(kubectl completion bash); complete -F __start_kubectl k'],
+['Generate, do not type YAML','export do="--dry-run=client -o yaml", then k run web --image=nginx $do &gt; web.yaml'],
+['Read the weight','Each task shows its % value. Do quick, high-value tasks first; flag long ones.'],
+['Search the docs smartly','Search short terms like "persistentvolume", "networkpolicy", "etcd backup". Copy YAML from doc pages and adjust.'],
+['Set up vim once','Add set et ts=2 sw=2 to ~/.vimrc so YAML indentation stays at 2 spaces.'],
+['Verify every task','After creating something, get or describe it. A Pod in CrashLoopBackOff earns no points.'],
+['Mind the node prompt','Some tasks need ssh to a node and sudo -i. Exit back to the main terminal afterwards.'],
+['Never wait on deletes','k delete pod x --force --grace-period=0 saves seconds when the task allows it.'],
+['Practise against a clock','Your exam registration includes simulator sessions on killer.sh. They are harder than the exam on purpose; do them in the last week.']].map(([h,p])=>`<div class="card"><h3>${h}</h3><p>${p}</p></div>`).join('')}
+</div>`,
+`<div class="kick">Practice</div><h2>Hands-on: explore a real control plane</h2>
+<p>Use a kubeadm-based lab (Killercoda's CKA scenarios are kubeadm clusters). The tasks mirror real exam questions.</p>
+${task('Task 1 · Find the control plane','List the control plane Pods and say which node each runs on. Then find the folder their manifests live in.',code(`kubectl get pods -n kube-system -o wide
+ls /etc/kubernetes/manifests/   <span class="c"># on the control plane node</span>`))}
+${task('Task 2 · Inspect the kubelet','On a worker node, check whether the kubelet is running, and read its last log lines.',code(`ssh node01
+sudo systemctl status kubelet
+sudo journalctl -u kubelet -n 30 --no-pager`))}
+${task('Task 3 · Break and fix the scheduler (lab only!)','Stop scheduling by moving the scheduler manifest out of the manifests folder. Create a Pod and see it stay Pending. Then move the file back.',code(`sudo mv /etc/kubernetes/manifests/kube-scheduler.yaml /tmp/
+kubectl run test --image=nginx
+kubectl get pod test        <span class="c"># Pending: nobody picks a node</span>
+sudo mv /tmp/kube-scheduler.yaml /etc/kubernetes/manifests/
+kubectl get pod test -w     <span class="c"># Running after a few seconds</span>`)+'<p>Why: static Pods exist only while their file is in the folder. No scheduler means Pods have no nodeName and stay Pending.</p>')}
+${task('Task 4 · Kubeconfig contexts','Show which contexts exist and make <code>kube-system</code> the default namespace for the current context.',code(`kubectl config get-contexts
+kubectl config set-context --current --namespace=kube-system
+kubectl get pods     <span class="c"># now lists kube-system</span>`))}`,
+`<div class="kick">Self-check</div><h2>Quiz: cluster architecture</h2>
+${quiz([
+{q:'Which is the only component that reads and writes etcd?',o:['kube-scheduler','kubelet','kube-apiserver','kube-controller-manager'],a:2,w:'Everything goes through the API server. Other components watch the API server, never etcd.'},
+{q:'A new Pod stays Pending with no node assigned. Which component should you suspect first?',o:['kube-proxy','kube-scheduler','etcd','CoreDNS'],a:1,w:'Choosing a node is the scheduler\'s only job. Also check describe pod events: it may be a resource or taint issue rather than a dead scheduler.'},
+{q:'How is the kubelet usually run on a kubeadm node?',o:['As a static Pod','As a Deployment in kube-system','As a systemd service','As a DaemonSet'],a:2,w:'The kubelet is what runs static Pods, so it cannot be one itself. Use systemctl and journalctl.'},
+{q:'You fix a typo in /etc/kubernetes/manifests/kube-apiserver.yaml. What next?',o:['kubectl apply the file','Restart the whole node','Wait: the kubelet notices the change and recreates the Pod','Delete the etcd Pod'],a:2,w:'Static Pods are managed by the kubelet from that folder. kubectl apply would not even work while the API server is down.'},
+{q:'Which component turns a Service IP into rules that reach Pods?',o:['kube-proxy','kubelet','CNI plugin','kube-scheduler'],a:0,w:'kube-proxy programs iptables/IPVS/nftables rules on each node. The CNI plugin gives Pods their own IPs.'}])}
+<p class="note tip">Next: <b>Workloads & scheduling</b> (Deployments, rollouts, DaemonSets, taints, affinity, resources) is being written and will appear in this guide's chapter bar.</p>`]},
+
+{id:'roadmap',nav:'Study plan',title:'Study plan',slides:[
+`<div class="kick">Roadmap</div><h2>A 6-week plan for a complete beginner.</h2>
+<p>About 1 to 1.5 hours a day. Faster is fine if you already know Linux. Chapters that are not in the guide yet are marked "coming".</p>
+${[['Week 1','Linux and containers basics, chapter 1, then chapter 2. Get comfortable in a terminal: vim, ssh, systemctl, journalctl. Run 20 Pods by hand.',['Chapter 1','Chapter 2']],
+['Week 2','Workloads & scheduling: Deployments, rollouts, ConfigMaps, Secrets, DaemonSets, Jobs, resource limits, taints, node affinity.',['Workloads (coming)']],
+['Week 3','Services & networking: ClusterIP, NodePort, DNS, Ingress, Gateway API, NetworkPolicies, CNI.',['Networking (coming)']],
+['Week 4','Storage (PV, PVC, StorageClass) and cluster maintenance: kubeadm install and upgrade, etcd backup and restore, RBAC, Helm and Kustomize.',['Storage (coming)','Maintenance (coming)']],
+['Week 5','Troubleshooting, the 30% domain: broken Pods, broken nodes, broken control plane, broken networking. Redo every practice task without looking.',['Troubleshooting (coming)']],
+['Week 6','Speed. Two killer.sh simulator sessions (included with exam registration), review weak spots, then book the exam.',['Mock exams']]].map(([w,t,p])=>`<div class="week"><b>${w}</b><div><p style="margin:0 0 6px">${t}</p>${p.map(x=>`<span class="pill">${x}</span>`).join('')}</div></div>`).join('')}`,
+`<div class="kick">Free resources</div><h2>Where to practise for free.</h2>
+<div class="grid">
+<div class="card"><h3>Killercoda</h3><p>Free browser terminals with ready clusters and many CKA-style scenarios. <a href="https://killercoda.com/">killercoda.com</a></p></div>
+<div class="card"><h3>kind or minikube</h3><p>A small cluster on your own laptop (needs Docker). <a href="https://kind.sigs.k8s.io/">kind</a> · <a href="https://minikube.sigs.k8s.io/">minikube</a></p></div>
+<div class="card"><h3>Kubernetes docs</h3><p>The Tasks section reads like exam answers. Practise finding pages fast. <a href="https://kubernetes.io/docs/tasks/">kubernetes.io/docs/tasks</a></p></div>
+<div class="card"><h3>Official curriculum</h3><p>The exact list of exam topics, kept by the CNCF. <a href="https://github.com/cncf/curriculum">github.com/cncf/curriculum</a></p></div>
+</div>`]}
+];
+
+/* ---------- walkthrough data ---------- */
+const W=[
+ {t:'You run kubectl apply -f pod.yaml. kubectl reads the file and sends it to the API server over HTTPS.',h:['kubectl','api'],p:['kubectl','api']},
+ {t:'The API server checks: who are you (authentication), are you allowed (RBAC authorization), is this OK (admission), is the YAML valid.',h:['api'],p:['api']},
+ {t:'It saves the Pod in etcd. Status: Pending, no node yet. kubectl prints "pod/web created" and you are done; the rest happens without you.',h:['api','etcd'],p:['api','etcd']},
+ {t:'The scheduler, which watches the API server, sees a Pod with no node.',h:['sched','api'],p:['api','sched']},
+ {t:'It filters nodes that cannot fit the Pod, scores the rest, picks worker node 1 and writes that choice (a binding) back to the API server.',h:['sched','api','etcd'],p:['sched','api','etcd']},
+ {t:'The kubelet on node 1 watches for Pods assigned to its node and sees the new one.',h:['api','k1'],p:['api','k1']},
+ {t:'The kubelet asks containerd (through CRI) to pull the nginx image and start the container. The CNI plugin gives the Pod an IP address.',h:['k1','r1','pod1'],p:['k1','r1','pod1']},
+ {t:'The kubelet reports the Pod as Running to the API server, which stores the status in etcd. kubectl get pods now shows Running.',h:['pod1','k1','api','etcd'],p:['pod1','k1','api','etcd']}];
+
+/* ---------- state & rendering ---------- */
+const $=s=>document.querySelector(s);
+const deck=$('#deck'),dots=$('#dots'),nav=$('#nav');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let ch=0,cur=0,wi=-1,timer=null;
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+nav.innerHTML=CH.map(c=>`<a href="#${c.id}" data-id="${c.id}">${c.nav}</a>`).join('');
+
+function fit(){const s=deck.children[cur];if(s)deck.style.height=s.offsetHeight+'px'}
+const ro=new ResizeObserver(fit);
+function show(i,smooth){cur=Math.max(0,Math.min(i,deck.children.length-1));
+ deck.scrollTo({left:cur*deck.clientWidth,behavior:smooth&&!reduce?'smooth':'auto'});mark()}
+function mark(){[...dots.children].forEach((d,j)=>d.classList.toggle('on',j===cur));
+ $('#prev').disabled=cur===0&&ch===0;$('#next').textContent=cur===deck.children.length-1&&ch<CH.length-1?'Next chapter →':'Next →';
+ $('#next').disabled=cur===deck.children.length-1&&ch===CH.length-1;fit();ro.disconnect();if(deck.children[cur])ro.observe(deck.children[cur]);
+ store.set('cka-pos',CH[ch].id+':'+cur)}
+function openCh(id,slide){const k=Math.max(0,CH.findIndex(c=>c.id===id));ch=k;const c=CH[k];
+ $('#ctitle').textContent=c.title;
+ [...nav.children].forEach(a=>a.classList.toggle('on',a.dataset.id===c.id));
+ deck.innerHTML=c.slides.map(s=>`<section class="slide">${s}</section>`).join('');
+ dots.innerHTML=c.slides.map((_,j)=>`<button aria-label="Slide ${j+1}">${j+1}</button>`).join('');
+ wi=-1;clearTimeout(timer);renderSteps();
+ requestAnimationFrame(()=>show(slide||0,false))}
+let st;deck.addEventListener('scroll',()=>{clearTimeout(st);st=setTimeout(()=>{const i=Math.round(deck.scrollLeft/deck.clientWidth);if(i!==cur){cur=i;mark()}},90)});
+addEventListener('resize',()=>show(cur,false));
+
+/* diagram helpers */
+function hi(svgId,keys,path){const svg=document.getElementById(svgId);if(!svg)return;
+ svg.querySelectorAll('.comp').forEach(g=>g.classList.toggle('hi',keys.includes(g.dataset.c)));
+ svg.querySelectorAll('.link').forEach(l=>{const [a,b]=l.dataset.l.split('-');l.classList.toggle('hot',keys.includes(a)&&keys.includes(b))});
+ const tok=svg.querySelector('.tok');if(!path||!path.length){tok.style.opacity=0;return}
+ tok.style.opacity=1;let n=0;const go=()=>{const p=C[path[n]];tok.style.transform=`translate(${p.x}px,${p.y}px)`;if(++n<path.length)setTimeout(go,reduce?0:700)};go()}
+function renderSteps(){const ol=$('#wsteps');if(!ol)return;
+ ol.innerHTML=W.map((s,j)=>`<li data-w="${j}" class="${j===wi?'on':j<wi?'done':''}"><b>${j+1}.</b> ${s.t}</li>`).join('');
+ if(wi<0)hi('dwalk',[],[]);else hi('dwalk',W[wi].h,W[wi].p);fit()}
+function step(){if(wi<W.length-1){wi++;renderSteps();return true}return false}
+function play(){clearTimeout(timer);wi=-1;const tick=()=>{if(step())timer=setTimeout(tick,reduce?1500:2600)};tick()}
+
+/* events */
+document.addEventListener('click',e=>{const t=e.target;
+ const g=t.closest('[data-go]');if(g){location.hash=g.dataset.go;return}
+ const comp=t.closest('.comp');if(comp){const k=comp.dataset.c;
+  if(comp.dataset.d==='dexp'){const [h,p]=INFO[k];$('#info').innerHTML=`<h3>${h}</h3><p>${p}</p>`;hi('dexp',[k],[]);fit()}
+  else if(comp.dataset.d==='dhero'){location.hash='architecture'}return}
+ const li=t.closest('[data-w]');if(li){clearTimeout(timer);wi=+li.dataset.w;renderSteps();return}
+ if(t.id==='wplay')play();if(t.id==='wstep'){clearTimeout(timer);step()}if(t.id==='wreset'){clearTimeout(timer);wi=-1;renderSteps()}
+ if(t.classList.contains('cp')){const txt=t.parentElement.querySelector('code').innerText;
+  navigator.clipboard.writeText(txt).then(()=>{t.textContent='Copied';setTimeout(()=>t.textContent='Copy',1200)}).catch(()=>{t.textContent='Select & copy';});return}
+ const qb=t.closest('.q button');if(qb){const q=qb.parentElement;if(q.classList.contains('ans'))return;
+  const a=+q.dataset.a;q.classList.add('ans');q.querySelectorAll('button').forEach((b,j)=>{if(j===a)b.classList.add('right');else if(b===qb)b.classList.add('wrong')});fit();return}
+ if(t.parentElement===dots){show([...dots.children].indexOf(t),true)}
+});
+document.addEventListener('keydown',e=>{
+ if(e.target.closest&&e.target.closest('.comp')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}
+ if(e.key==='ArrowRight'){e.preventDefault();next()}if(e.key==='ArrowLeft'){e.preventDefault();prev()}});
+function next(){if(cur<deck.children.length-1)show(cur+1,true);else if(ch<CH.length-1){location.hash=CH[ch+1].id;scrollTo(0,0)}}
+function prev(){if(cur>0)show(cur-1,true);else if(ch>0){const p=CH[ch-1];location.hash=p.id;pending=p.slides.length-1}}
+let pending=0;
+$('#next').addEventListener('click',next);$('#prev').addEventListener('click',prev);
+function route(){const id=location.hash.slice(1);const s=pending;pending=0;openCh(CH.some(c=>c.id===id)?id:'start',s)}
+addEventListener('hashchange',route);
+if(!location.hash){const p=(store.get('cka-pos')||'').split(':');if(CH.some(c=>c.id===p[0])){pending=+p[1]||0;history.replaceState(null,'','#'+p[0])}}
+route();
+}
+</script>
+</body>
+</html>
