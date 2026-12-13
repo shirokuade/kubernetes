@@ -385,13 +385,170 @@ ${quiz([
 {q:'How is the kubelet usually run on a kubeadm node?',o:['As a static Pod','As a Deployment in kube-system','As a systemd service','As a DaemonSet'],a:2,w:'The kubelet is what runs static Pods, so it cannot be one itself. Use systemctl and journalctl.'},
 {q:'You fix a typo in /etc/kubernetes/manifests/kube-apiserver.yaml. What next?',o:['kubectl apply the file','Restart the whole node','Wait: the kubelet notices the change and recreates the Pod','Delete the etcd Pod'],a:2,w:'Static Pods are managed by the kubelet from that folder. kubectl apply would not even work while the API server is down.'},
 {q:'Which component turns a Service IP into rules that reach Pods?',o:['kube-proxy','kubelet','CNI plugin','kube-scheduler'],a:0,w:'kube-proxy programs iptables/IPVS/nftables rules on each node. The CNI plugin gives Pods their own IPs.'}])}
-<p class="note tip">Next: <b>Workloads & scheduling</b> (Deployments, rollouts, DaemonSets, taints, affinity, resources) is being written and will appear in this guide's chapter bar.</p>`]},
+<p class="note tip">Next: <b>Workloads & scheduling</b>. <button class="btn" data-go="workloads">Go to chapter 3 →</button></p>`]},
+
+{id:'workloads',nav:'3 · Workloads & scheduling',title:'Chapter 3 · Workloads & scheduling (15%)',slides:[
+`<div class="kick">The workload family</div><h2>Pick the controller by asking "how should my Pods live?"</h2>
+<p>You rarely create bare Pods. You create a <b>controller</b> that creates and looks after Pods for you. Each one answers a different need:</p>
+<div class="grid">
+${[['Deployment','Stateless apps that run forever: web servers, APIs. Keeps N identical copies and does rolling updates.','Most common. Learn it best.'],
+['ReplicaSet','Keeps exactly N copies running. Deployments create these for you; you almost never touch them directly.','Hidden helper'],
+['DaemonSet','Exactly one Pod on every node (or every matching node): log collectors, monitoring agents, kube-proxy, CNI agents.','One per node'],
+['StatefulSet','Apps that need a stable name and their own disk: databases. Pods are web-0, web-1, web-2 and start in order.','Stable identity'],
+['Job','Runs Pods until a task finishes successfully, then stops: a backup, a data import.','Run to completion'],
+['CronJob','Creates a Job on a schedule written like Linux cron: "0 2 * * *" means every night at 02:00.','Scheduled Job']].map(([h,p,t])=>`<div class="card"><h3>${h}</h3><p>${p}</p><span class="pill">${t}</span></div>`).join('')}
+</div>
+${code(`kubectl create deployment web --image=nginx --replicas=3
+kubectl create job backup --image=busybox -- sh -c "echo done"
+kubectl create cronjob nightly --image=busybox --schedule="0 2 * * *" -- date
+kubectl get ds -A        <span class="c"># DaemonSets (no create shortcut: generate a Deployment YAML and change kind)</span>`)}`,
+`<div class="g2"><div><div class="kick">Rolling updates</div><h2>New version in, old version out, a few at a time.</h2>
+<p>When you change a Deployment's image, it does not stop everything. It starts new Pods and removes old ones gradually, so users never see downtime. Two knobs control the pace:</p>
+<div class="card"><p><b>maxSurge</b>: how many <i>extra</i> Pods may exist during the update (default 25%).</p><p><b>maxUnavailable</b>: how many Pods may be missing (default 25%).</p><p>The animation uses maxSurge 1, maxUnavailable 0: always 3 ready Pods.</p></div>
+<p>The other strategy, <b>Recreate</b>, kills all old Pods first. It causes downtime but never runs two versions at once.</p></div>
+<div><div class="card" style="background:var(--card);border:1px solid var(--line)"><div id="roll" style="display:flex;gap:10px;flex-wrap:wrap;min-height:96px;align-items:center"></div><p id="rollcap" style="min-height:3.2em"></p>
+<div class="ctl"><button class="btn" id="rplay">▶ Update v1 → v2</button><button class="btn ghost" id="rreset">Reset</button></div></div>
+${code(`kubectl set image deployment/web nginx=nginx:1.27
+kubectl rollout status deployment/web
+kubectl rollout history deployment/web
+kubectl rollout undo deployment/web            <span class="c"># back one version</span>
+kubectl rollout undo deployment/web --to-revision=2`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Configuration</div><h2>Keep settings outside the image.</h2>
+<p>The same image should run in dev and in production. What changes (database address, log level, passwords) goes into two objects:</p>
+<div class="grid"><div class="card"><h3>ConfigMap</h3><p>Plain settings as key-value pairs or whole files.</p></div>
+<div class="card"><h3>Secret</h3><p>Sensitive values. Stored base64-encoded, which is <b>not</b> encryption: anyone who can read Secrets can decode them. Lock them down with RBAC.</p></div></div>
+<p>A Pod can receive them in two ways: as <b>environment variables</b> (read once at start) or as <b>files in a mounted volume</b> (updated when the ConfigMap changes, after a short delay).</p></div>
+<div>${code(`kubectl create configmap app-cfg --from-literal=LOG_LEVEL=debug
+kubectl create secret generic db --from-literal=password=s3cret
+kubectl get secret db -o jsonpath='{.data.password}' | base64 -d`)}
+${code(`spec:
+  containers:
+  - name: app
+    image: nginx
+    <span class="k">envFrom</span>:                 <span class="c"># all keys as env vars</span>
+    - configMapRef: {name: app-cfg}
+    <span class="k">env</span>:
+    - name: DB_PASSWORD
+      valueFrom:
+        secretKeyRef: {name: db, key: password}
+    <span class="k">volumeMounts</span>:            <span class="c"># or as files</span>
+    - {name: cfg, mountPath: /etc/app}
+  <span class="k">volumes</span>:
+  - name: cfg
+    configMap: {name: app-cfg}`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Resources</div><h2>Requests reserve a seat. Limits set the ceiling.</h2>
+<p>Think of a node as a theatre with a fixed number of seats (CPU and memory).</p>
+<div class="card"><p><b>requests</b>: the seats you book. The scheduler only places a Pod on a node with that much <i>unbooked</i> room. If no node has room, the Pod stays <b>Pending</b>.</p>
+<p><b>limits</b>: the most you may ever use. Go over the CPU limit and you are slowed down (throttled). Go over the memory limit and the container is killed: status <b>OOMKilled</b>.</p></div>
+<p>Units: CPU in cores or millicores (<code>500m</code> = half a core). Memory in bytes with suffixes (<code>128Mi</code>, <code>1Gi</code>).</p>
+<p class="note tip">Namespace guardrails: a <b>LimitRange</b> gives default requests and limits to containers that set none; a <b>ResourceQuota</b> caps the total a namespace may use. A <b>HorizontalPodAutoscaler</b> adds or removes replicas based on CPU use (needs metrics-server).</p></div>
+<div><svg class="dia" viewBox="0 0 400 230" role="img" aria-label="Requests and limits on a node bar">
+<text x="20" y="30" font-weight="700" style="fill:var(--ink)">Node memory: 4 Gi</text>
+<rect x="20" y="45" width="360" height="40" rx="8" style="fill:var(--soft);stroke:var(--line)"/>
+<rect x="20" y="45" width="120" height="40" rx="8" style="fill:var(--blue)"/><text x="80" y="70" text-anchor="middle" fill="#fff" font-size="13">Pod A 1Gi</text>
+<rect x="142" y="45" width="150" height="40" rx="8" style="fill:var(--teal)"/><text x="217" y="70" text-anchor="middle" fill="#fff" font-size="13">Pod B 1.25Gi</text>
+<text x="336" y="70" text-anchor="middle" font-size="12" style="fill:var(--mute)">free</text>
+<text x="20" y="115" font-size="13" style="fill:var(--mute)">Booked by requests: 2.25 Gi. A new Pod requesting 2 Gi</text>
+<text x="20" y="133" font-size="13" style="fill:var(--mute)">does not fit, even if the node is idle → Pending.</text>
+<rect x="20" y="160" width="200" height="26" rx="6" style="fill:var(--blue)"/><rect x="220" y="160" width="80" height="26" rx="6" style="fill:var(--acc);opacity:.75"/>
+<text x="120" y="178" text-anchor="middle" fill="#fff" font-size="12">request (guaranteed)</text><text x="260" y="178" text-anchor="middle" fill="#fff" font-size="12">burst</text>
+<line x1="300" y1="150" x2="300" y2="196" stroke-width="3" style="stroke:var(--acc)"/><text x="306" y="212" font-size="12" style="fill:var(--acc)">limit: killed above</text>
+</svg>
+${code(`resources:
+  requests: {cpu: 250m, memory: 128Mi}
+  limits:   {cpu: 500m, memory: 256Mi}`)}
+${code(`kubectl set resources deploy web --requests=cpu=250m,memory=128Mi --limits=memory=256Mi
+kubectl top pods          <span class="c"># needs metrics-server</span>
+kubectl autoscale deploy web --min=2 --max=6 --cpu-percent=70`)}</div></div>`,
+`<div class="g2"><div><div class="kick">Steering Pods to nodes</div><h2>Labels attract. Taints repel.</h2>
+<p><b>nodeSelector</b> and <b>node affinity</b> say "this Pod wants a node with this label". <b>Taints</b> on a node say "keep out", and only Pods carrying a matching <b>toleration</b> (a pass) may land there. A toleration allows, it does not attract: to <i>force</i> a Pod onto a tainted node you need both.</p>
+<p><b>Try it:</b> tick the Pod's settings and watch which nodes the scheduler would accept.</p>
+<div class="card" id="schedopts">
+<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="o1" style="width:22px;height:22px"> nodeSelector <code>disk: ssd</code></label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="o2" style="width:22px;height:22px"> toleration for <code>gpu=true:NoSchedule</code></label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="o3" style="width:22px;height:22px"> toleration for the control-plane taint</label></div></div>
+<div><div id="schednodes" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))"></div>
+${code(`kubectl label node node-a disk=ssd
+kubectl taint node node-b gpu=true:NoSchedule
+kubectl taint node node-b gpu=true:NoSchedule-   <span class="c"># trailing - removes it</span>
+kubectl describe node node-b | grep -i taint`)}</div></div>`,
+`<div class="kick">The YAML for each</div><h2>Scheduling fields you will copy from the docs.</h2>
+<div class="grid"><div><h3>nodeSelector (simple)</h3>${code(`spec:
+  nodeSelector:
+    disk: ssd`)}
+<h3>Toleration</h3>${code(`spec:
+  tolerations:
+  - key: gpu
+    operator: Equal
+    value: "true"
+    effect: NoSchedule`)}</div>
+<div><h3>Node affinity (flexible)</h3>${code(`spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: disk
+            operator: In
+            values: [ssd, nvme]`)}
+<p>"required…" is a hard rule; "preferred…" is a wish with a weight. "IgnoredDuringExecution" means running Pods are not evicted if labels change later.</p></div></div>
+<p class="note tip">Docs search terms: "assign pods to nodes", "taints and tolerations". Taint effects: <b>NoSchedule</b> (no new Pods), <b>PreferNoSchedule</b> (avoid if possible), <b>NoExecute</b> (also evicts running Pods without a toleration).</p>`,
+`<div class="kick">Pods with helpers</div><h2>Init containers and sidecars.</h2>
+<div class="grid">
+<div class="card"><h3>Init container</h3><p>Runs to completion <i>before</i> the app starts, one after another. Use it to wait for a database or download config. If it fails, the Pod shows <code>Init:Error</code> or <code>Init:CrashLoopBackOff</code>.</p></div>
+<div class="card"><h3>Sidecar</h3><p>A helper that runs <i>next to</i> the app for the Pod's whole life: shipping logs, a proxy. Containers in a Pod share the network (talk on localhost) and can share volumes.</p></div>
+<div class="card"><h3>Static Pod</h3><p>A Pod the kubelet runs from a file in <code>/etc/kubernetes/manifests</code>. You saw these in chapter 2: the control plane uses them.</p></div>
+<div class="card"><h3>Manual scheduling</h3><p>Set <code>spec.nodeName: node01</code> and the scheduler is skipped entirely. Handy when the scheduler is broken.</p></div></div>
+${code(`spec:
+  initContainers:
+  - name: wait-db
+    image: busybox
+    command: ['sh','-c','until nslookup db; do sleep 2; done']
+  containers:
+  - name: app
+    image: nginx
+  - name: log-shipper           <span class="c"># sidecar</span>
+    image: busybox
+    command: ['sh','-c','tail -F /var/log/app.log']`)}`,
+`<div class="kick">Practice</div><h2>Hands-on: workloads and scheduling</h2>
+${task('Task 1 · Deploy and roll back','Create Deployment <code>shop</code> with <code>nginx:1.26</code>, 3 replicas. Update it to <code>nginx:1.27</code>, then roll back to the first version.',code(`kubectl create deployment shop --image=nginx:1.26 --replicas=3
+kubectl set image deploy/shop nginx=nginx:1.27
+kubectl rollout status deploy/shop
+kubectl rollout undo deploy/shop
+kubectl describe deploy shop | grep Image`))}
+${task('Task 2 · ConfigMap as env','Create ConfigMap <code>shop-cfg</code> with <code>COLOR=blue</code>. Run Pod <code>shop-pod</code> (nginx) that gets it as environment variables. Prove it.',code(`kubectl create cm shop-cfg --from-literal=COLOR=blue
+kubectl run shop-pod --image=nginx --dry-run=client -o yaml > p.yaml
+<span class="c"># add under the container:  envFrom: [{configMapRef: {name: shop-cfg}}]</span>
+kubectl apply -f p.yaml
+kubectl exec shop-pod -- env | grep COLOR`))}
+${task('Task 3 · Taint and tolerate','Taint <code>node01</code> with <code>env=prod:NoSchedule</code>. Show that a plain Pod avoids it, then create Pod <code>prod-pod</code> with a toleration and <code>nodeName</code>-free placement that is allowed there.',code(`kubectl taint node node01 env=prod:NoSchedule
+kubectl run plain --image=nginx; kubectl get pod plain -o wide
+kubectl run prod-pod --image=nginx --dry-run=client -o yaml > t.yaml
+<span class="c"># add under spec:
+#   tolerations: [{key: env, operator: Equal, value: prod, effect: NoSchedule}]</span>
+kubectl apply -f t.yaml
+kubectl taint node node01 env=prod:NoSchedule-   <span class="c"># clean up</span>`))}
+${task('Task 4 · DaemonSet','Run a DaemonSet <code>agent</code> (busybox, <code>sleep 3600</code>) on every node.',code(`kubectl create deployment agent --image=busybox --dry-run=client -o yaml -- sleep 3600 > ds.yaml
+<span class="c"># edit: kind: DaemonSet, delete replicas:, strategy: and status:</span>
+kubectl apply -f ds.yaml
+kubectl get ds agent; kubectl get pods -o wide -l app=agent`)+'<p>No Pod on the control plane node? Its taint keeps it out. Add the control-plane toleration if the task asks for every node.</p>')}
+${task('Task 5 · Fix a Pending Pod','A Pod requests <code>cpu: 64</code>. Find out why it is Pending and fix it.',code(`kubectl describe pod big | tail   <span class="c"># Events: 0/3 nodes available: Insufficient cpu</span>
+kubectl get pod big -o yaml > big.yaml   <span class="c"># lower the request</span>
+kubectl replace --force -f big.yaml`))}`,
+`<div class="kick">Self-check</div><h2>Quiz: workloads & scheduling</h2>
+${quiz([
+{q:'You need one log-collector Pod on every node. Which controller?',o:['Deployment with replicas = node count','DaemonSet','StatefulSet','Job'],a:1,w:'A DaemonSet adds a Pod automatically when a node joins and removes it when the node leaves.'},
+{q:'A container uses more memory than its limit. What happens?',o:['It is throttled','It is killed (OOMKilled) and restarted','The node adds swap','Nothing, limits are advisory'],a:1,w:'Memory cannot be throttled, so the kernel kills the process. CPU over the limit is throttled instead.'},
+{q:'Node-b has taint gpu=true:NoSchedule. A Pod has the matching toleration and no other rules. Where can it run?',o:['Only on node-b','On node-b or any untainted node','Nowhere','Only on the control plane'],a:1,w:'A toleration only permits. Add a nodeSelector or node affinity too if it must go to node-b.'},
+{q:'Which command returns a Deployment to the previous version?',o:['kubectl rollback deploy/web','kubectl rollout undo deploy/web','kubectl apply --previous','kubectl set image --undo'],a:1,w:'kubectl rollout undo; add --to-revision=N for a specific one from rollout history.'},
+{q:'A Pod is Pending with "Insufficient memory". What is the scheduler comparing?',o:['Actual memory use on nodes','The Pod’s memory limit','The Pod’s memory request against unrequested capacity','The image size'],a:2,w:'Scheduling uses requests, not live usage and not limits.'}])}
+<p class="note tip">Next: <b>Services & networking</b> is being written and will appear in the chapter bar.</p>`]},
 
 {id:'roadmap',nav:'Study plan',title:'Study plan',slides:[
 `<div class="kick">Roadmap</div><h2>A 6-week plan for a complete beginner.</h2>
 <p>About 1 to 1.5 hours a day. Faster is fine if you already know Linux. Chapters that are not in the guide yet are marked "coming".</p>
 ${[['Week 1','Linux and containers basics, chapter 1, then chapter 2. Get comfortable in a terminal: vim, ssh, systemctl, journalctl. Run 20 Pods by hand.',['Chapter 1','Chapter 2']],
-['Week 2','Workloads & scheduling: Deployments, rollouts, ConfigMaps, Secrets, DaemonSets, Jobs, resource limits, taints, node affinity.',['Workloads (coming)']],
+['Week 2','Workloads & scheduling: Deployments, rollouts, ConfigMaps, Secrets, DaemonSets, Jobs, resource limits, taints, node affinity.',['Chapter 3']],
 ['Week 3','Services & networking: ClusterIP, NodePort, DNS, Ingress, Gateway API, NetworkPolicies, CNI.',['Networking (coming)']],
 ['Week 4','Storage (PV, PVC, StorageClass) and cluster maintenance: kubeadm install and upgrade, etcd backup and restore, RBAC, Helm and Kustomize.',['Storage (coming)','Maintenance (coming)']],
 ['Week 5','Troubleshooting, the 30% domain: broken Pods, broken nodes, broken control plane, broken networking. Redo every practice task without looking.',['Troubleshooting (coming)']],
@@ -437,7 +594,7 @@ function openCh(id,slide){const k=Math.max(0,CH.findIndex(c=>c.id===id));ch=k;co
  [...nav.children].forEach(a=>a.classList.toggle('on',a.dataset.id===c.id));
  deck.innerHTML=c.slides.map(s=>`<section class="slide">${s}</section>`).join('');
  dots.innerHTML=c.slides.map((_,j)=>`<button aria-label="Slide ${j+1}">${j+1}</button>`).join('');
- wi=-1;clearTimeout(timer);renderSteps();
+ wi=-1;clearTimeout(timer);renderSteps();hooks();
  requestAnimationFrame(()=>show(slide||0,false))}
 let st;deck.addEventListener('scroll',()=>{clearTimeout(st);st=setTimeout(()=>{const i=Math.round(deck.scrollLeft/deck.clientWidth);if(i!==cur){cur=i;mark()}},90)});
 addEventListener('resize',()=>show(cur,false));
@@ -453,6 +610,22 @@ function renderSteps(){const ol=$('#wsteps');if(!ol)return;
  if(wi<0)hi('dwalk',[],[]);else hi('dwalk',W[wi].h,W[wi].p);fit()}
 function step(){if(wi<W.length-1){wi++;renderSteps();return true}return false}
 function play(){clearTimeout(timer);wi=-1;const tick=()=>{if(step())timer=setTimeout(tick,reduce?1500:2600)};tick()}
+
+
+/* rolling update */
+const RF=[[['v1'],['v1'],['v1']],[['v1'],['v1'],['v1'],['v2','s']],[['v1'],['v1'],['v1','t'],['v2']],[['v1'],['v1'],['v2'],['v2','s']],[['v1'],['v1','t'],['v2'],['v2']],[['v1'],['v2'],['v2'],['v2','s']],[['v1','t'],['v2'],['v2'],['v2']],[['v2'],['v2'],['v2']]];
+const RC=['3 Pods run version 1. Desired: 3 replicas.','A 4th Pod with version 2 starts (maxSurge 1 allows one extra).','The v2 Pod is ready, so one v1 Pod is terminated. Still 3 ready.','Next v2 Pod starts.','Ready: another v1 Pod goes.','Last v2 Pod starts.','Ready: the last v1 Pod goes.','Done. 3 Pods on version 2, zero downtime. The old ReplicaSet is kept (scaled to 0) so you can roll back.'];
+let ri=0,rt=null;
+function roll(){const el=$('#roll');if(!el)return;el.innerHTML=RF[ri].map(([v,f])=>`<div style="width:74px;height:74px;border-radius:14px;display:grid;place-items:center;font-weight:700;color:#fff;background:${v==='v1'?'var(--blue)':'var(--acc)'};opacity:${f==='t'?.3:f==='s'?.6:1};${f==='s'?'outline:3px dashed var(--acc);outline-offset:3px':''}">${v}<small style="font-weight:500;font-size:11px">${f==='t'?'stopping':f==='s'?'starting':'ready'}</small></div>`).join('');$('#rollcap').textContent=RC[ri];fit()}
+/* scheduler sim */
+const SN=[{n:'node-a',l:'disk=ssd',t:''},{n:'node-b',l:'disk=ssd',t:'gpu=true:NoSchedule'},{n:'node-c',l:'disk=hdd',t:''},{n:'controlplane',l:'',t:'control-plane:NoSchedule'}];
+function sched(){const box=$('#schednodes');if(!box)return;const o1=$('#o1').checked,o2=$('#o2').checked,o3=$('#o3').checked;
+ box.innerHTML=SN.map(n=>{let why='';if(o1&&n.l!=='disk=ssd')why='label disk=ssd missing';else if(n.t.startsWith('gpu')&&!o2)why='taint gpu, no toleration';else if(n.t.startsWith('control')&&!o3)why='control-plane taint, no toleration';const ok=!why;
+ return `<div class="card" style="border:3px solid ${ok?'var(--ok)':'var(--line)'};opacity:${ok?1:.6}"><h3>${n.n}</h3><p style="font-size:14px">${n.l?'label '+n.l:'no labels'}<br>${n.t?'taint '+n.t:'no taints'}</p><p style="font-weight:700;color:${ok?'var(--ok)':'var(--bad)'}">${ok?'✓ allowed':'✗ '+why}</p></div>`}).join('');fit()}
+document.addEventListener('change',e=>{if(e.target.closest('#schedopts'))sched()});
+document.addEventListener('click',e=>{if(e.target.id==='rplay'){clearTimeout(rt);ri=0;roll();const t=()=>{if(ri<RF.length-1){ri++;roll();rt=setTimeout(t,reduce?1200:1700)}};rt=setTimeout(t,900)}
+ if(e.target.id==='rreset'){clearTimeout(rt);ri=0;roll()}});
+function hooks(){ri=0;clearTimeout(rt);roll();sched()}
 
 /* events */
 document.addEventListener('click',e=>{const t=e.target;
